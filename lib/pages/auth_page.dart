@@ -1,0 +1,194 @@
+import 'package:flutter/material.dart';
+import '../data/auth_api.dart';
+import '../data/auth_store.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_spacing.dart';
+import '../main.dart';
+
+/// 登录 / 注册页（纯前端本地账号记录；密码校验待后端接口替换）
+class AuthPage extends StatefulWidget {
+  const AuthPage({super.key});
+
+  @override
+  State<AuthPage> createState() => _AuthPageState();
+}
+
+class _AuthPageState extends State<AuthPage> {
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
+  final _nicknameController = TextEditingController();
+  final _formKey = GlobalKey<FormState>();
+
+  bool _isRegister = false;
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _emailController.dispose();
+    _passwordController.dispose();
+    _nicknameController.dispose();
+    super.dispose();
+  }
+
+  AuthStore get _auth => ListenableProvider.of(context).auth;
+
+  Future<void> _submit() async {
+    if (!_formKey.currentState!.validate()) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final auth = _auth;
+    final email = _emailController.text.trim();
+    final password = _passwordController.text;
+    bool ok;
+    try {
+      ok = _isRegister
+          ? await auth.register(
+              email: email,
+              nickname: _nicknameController.text.trim(),
+              password: password,
+            )
+          : await auth.login(email: email, password: password);
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = e.message;
+      });
+      return;
+    }
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (!ok) {
+      setState(() => _error =
+          auth.lastError ?? (_isRegister ? '该邮箱已注册' : '邮箱或密码不正确'));
+      return;
+    }
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(builder: (_) => const MainScaffold()),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Scaffold(
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(AppSpacing.paddingPage),
+          child: Form(
+            key: _formKey,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const SizedBox(height: AppSpacing.gapMedium * 2),
+                Container(
+                  height: 120,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(AppSpacing.radiusCard),
+                    gradient: LinearGradient(
+                      colors: AppColors.backgroundGradient,
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                    ),
+                  ),
+                  child: const Center(
+                    child: Text(
+                      'Hi, Swifties',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 26,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.gapMedium),
+                Text(
+                  _isRegister ? '创建账号' : '登录继续',
+                  style: AppTextStyles.titleLargeStyle(context),
+                ),
+                const SizedBox(height: AppSpacing.gapSmall),
+                Text(
+                  _auth.usingBackend
+                      ? '已接入后端服务，密码校验与账号数据由服务器统一管理。'
+                      : '当前为离线模式，账号只保存在本机；构建时注入 API_BASE_URL 即可接入后端。',
+                  style: AppTextStyles.captionStyle(context),
+                ),
+                const SizedBox(height: AppSpacing.gapMedium),
+                if (_isRegister) ...[
+                  TextFormField(
+                    controller: _nicknameController,
+                    decoration: const InputDecoration(
+                      labelText: '昵称',
+                      hintText: 'Swiftie 昵称',
+                    ),
+                    validator: (v) =>
+                        (v == null || v.trim().isEmpty) ? '请填写昵称' : null,
+                  ),
+                  const SizedBox(height: AppSpacing.gapSmall),
+                ],
+                TextFormField(
+                  controller: _emailController,
+                  keyboardType: TextInputType.emailAddress,
+                  decoration: const InputDecoration(
+                    labelText: '邮箱',
+                    hintText: 'name@example.com',
+                  ),
+                  validator: (v) {
+                    if (v == null || v.trim().isEmpty) return '请填写邮箱';
+                    final email = v.trim();
+                    final ok = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email);
+                    return ok ? null : '邮箱格式不正确';
+                  },
+                ),
+                const SizedBox(height: AppSpacing.gapSmall),
+                TextFormField(
+                  controller: _passwordController,
+                  obscureText: true,
+                  decoration: const InputDecoration(
+                    labelText: '密码',
+                    hintText: '至少 6 位',
+                  ),
+                  validator: (v) {
+                    if (v == null || v.isEmpty) return '请填写密码';
+                    if (v.length < 6) return '密码至少 6 位';
+                    return null;
+                  },
+                ),
+                if (_error != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: AppSpacing.gapSmall),
+                    child: Text(
+                      _error!,
+                      style: TextStyle(color: theme.colorScheme.error, fontSize: 12),
+                    ),
+                  ),
+                const SizedBox(height: AppSpacing.gapMedium),
+                ElevatedButton(
+                  onPressed: _busy ? null : _submit,
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: Center(
+                      child: Text(_isRegister ? '注册并登录' : '登录'),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.gapSmall),
+                TextButton(
+                  onPressed: () => setState(() {
+                    _isRegister = !_isRegister;
+                    _error = null;
+                  }),
+                  child: Text(_isRegister ? '已有账号，去登录' : '没有账号，去注册'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

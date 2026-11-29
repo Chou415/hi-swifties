@@ -1,0 +1,57 @@
+name: Build unsigned iOS IPA
+
+# 在 macOS 跑者上编译 Flutter iOS 产物，打成未签名 ipa。
+# 下载后用 Windows + Sideloadly + 免费 Apple ID 签名装到真机。
+on:
+  workflow_dispatch:
+    inputs:
+      api_base_url:
+        description: '后端地址（留空 = 纯本地离线包）'
+        required: false
+        default: ''
+  push:
+    branches: [main, master]
+
+jobs:
+  build-ipa:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          channel: stable
+          cache: true
+
+      - name: Pub get
+        run: flutter pub get
+
+      - name: Build iOS (no codesign)
+        # 后端地址优先级：手动触发输入 > 仓库变量 API_BASE_URL > 留空（纯本地离线包）
+        env:
+          API_BASE_URL: ${{ inputs.api_base_url || vars.API_BASE_URL || '' }}
+        run: >-
+          flutter build ios --release --no-codesign
+          --dart-define=API_BASE_URL=$API_BASE_URL
+
+      - name: Package IPA
+        run: |
+          set -e
+          cd build/ios/iphoneos
+          rm -rf Payload HiSwifties-unsigned.ipa
+          mkdir Payload
+          cp -R Runner.app Payload/
+          zip -qry HiSwifties-unsigned.ipa Payload
+          ls -lh HiSwifties-unsigned.ipa
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: HiSwifties-unsigned-ipa
+          path: build/ios/iphoneos/HiSwifties-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14

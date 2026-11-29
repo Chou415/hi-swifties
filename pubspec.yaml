@@ -1,0 +1,43 @@
+name: hi_swifties
+description: Hi, Swifties —— Taylor Swift 粉丝站 Flutter App
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # 本地收藏持久化
+  shared_preferences: ^2.2.2
+  # 后端接口调用（hi_swifties_server）
+  http: ^1.2.2
+  # 相册选图：iOS 侧没有自研原生通道，用官方插件兜底
+  image_picker: ^1.1.2
+  # 打开外部链接：原生通道缺失时（iOS）用插件兜底
+  url_launcher: ^6.3.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^3.0.0
+
+# 2.5.x 起 shared_preferences_android 引入 jni 原生模块，需要 NDK+CMake；
+# 本机工具链受限，回退到纯 Kotlin 的 2.4.28（基础读写接口完全兼容）。
+dependency_overrides:
+  shared_preferences_android: 2.4.28
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/banners/
+    - assets/covers/
+    - assets/posts/
+    - assets/avatars/
+    - assets/news/
+  # 手写体暂未落地：assets/fonts/handwritten.ttf 缺失时会导致构建失败，先注释
+  # fonts:
+  #   - family: Handwritten
+  #     fonts:
+  #       - asset: assets/fonts/handwritten.ttf

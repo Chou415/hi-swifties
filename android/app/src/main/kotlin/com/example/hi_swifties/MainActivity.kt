@@ -1,0 +1,201 @@
+package com.example.hi_swifties
+
+import android.app.Activity
+import android.content.ContentValues
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import android.util.Base64
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodCall
+import io.flutter.plugin.common.MethodChannel
+import java.io.File
+import java.io.FileOutputStream
+
+class MainActivity : FlutterActivity() {
+
+    private val channelName = "hi_swifties/native"
+    private val pickRequestCode = 4711
+    private var pendingPick: MethodChannel.Result? = null
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "pickImage" -> {
+                        if (pendingPick != null) {
+                            result.error("BUSY", "上一次选图还没结束", null)
+                            return@setMethodCallHandler
+                        }
+                        pendingPick = result
+                        try {
+                            val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
+                                type = "image/*"
+                                addCategory(Intent.CATEGORY_OPENABLE)
+                            }
+                            startActivityForResult(
+                                Intent.createChooser(intent, "选择图片"),
+                                pickRequestCode
+                            )
+                        } catch (e: Exception) {
+                            pendingPick = null
+                            result.error("NO_PICKER", e.message ?: "无法打开相册", null)
+                        }
+                    }
+
+                    "openUrl" -> {
+                        val url = call.argument<String>("url")
+                        if (url.isNullOrBlank()) {
+                            result.error("BAD_ARGS", "url 为空", null)
+                            return@setMethodCallHandler
+                        }
+                        try {
+                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            startActivity(intent)
+                            result.success(true)
+                        } catch (e: Exception) {
+                            result.error("NO_APP", e.message ?: "没有可打开的应用", null)
+                        }
+                    }
+
+                    "saveImage" -> handleSaveImage(call, result)
+                    "saveLocalImage" -> handleSaveLocalImage(call, result)
+                    "saveToGallery" -> handleSaveToGallery(call, result)
+
+                    else -> result.notImplemented()
+                }
+            }
+    }
+
+    private fun handleSaveImage(call: MethodCall, result: MethodChannel.Result) {
+        val b64 = call.argument<String>("base64")
+        if (b64.isNullOrBlank()) {
+            result.error("BAD_ARGS", "base64 为空", null)
+            return
+        }
+        try {
+            val bytes = Base64.decode(b64, Base64.DEFAULT)
+            val dir = File(filesDir, "cards")
+            if (!dir.exists()) dir.mkdirs()
+            val target = File(dir, "card_" + System.currentTimeMillis() + ".png")
+            FileOutputStream(target).use { it.write(bytes) }
+            result.success(target.absolutePath)
+        } catch (e: Exception) {
+            result.error("SAVE_FAIL", e.message ?: "保存失败", null)
+        }
+    }
+
+    private fun handleSaveLocalImage(call: MethodCall, result: MethodChannel.Result) {
+        val src = call.argument<String>("path")
+        if (src.isNullOrBlank()) {
+            result.error("BAD_ARGS", "path 为空", null)
+            return
+        }
+        try {
+            val file = File(src)
+            if (!file.exists()) {
+                result.error("NO_FILE", "原图不存在", null)
+                return
+            }
+            val dir = File(filesDir, "cards")
+            if (!dir.exists()) dir.mkdirs()
+            val ext = file.extension.ifEmpty { "jpg" }
+            val target = File(dir, "img_" + System.currentTimeMillis() + "." + ext)
+            file.copyTo(target, overwrite = true)
+            result.success(target.absolutePath)
+        } catch (e: Exception) {
+            result.error("COPY_FAIL", e.message ?: "保存失败", null)
+        }
+    }
+
+    /// 保存图片到系统公共相册（Pictures/HiSwifties），支持本地文件路径或 base64 PNG。
+    private fun handleSaveToGallery(call: MethodCall, result: MethodChannel.Result) {
+        try {
+            val bytes: ByteArray
+            val name: String
+            val pathArg = call.argument<String>("path")
+            if (!pathArg.isNullOrBlank()) {
+                val file = File(pathArg)
+                if (!file.exists()) {
+                    result.error("NO_FILE", "原图不存在", null)
+                    return
+                }
+                bytes = file.readBytes()
+                name = file.name
+            } else {
+                val b64 = call.argument<String>("base64")
+                if (b64.isNullOrBlank()) {
+                    result.error("BAD_ARGS", "无图片数据", null)
+                    return
+                }
+                bytes = Base64.decode(b64, Base64.DEFAULT)
+                name = "card_" + System.currentTimeMillis() + ".png"
+            }
+            val mime = if (name.lowercase().endsWith(".png")) "image/png" else "image/jpeg"
+            val saved = insertIntoGallery(bytes, name, mime)
+            result.success(saved)
+        } catch (e: Exception) {
+            result.error("GALLERY_FAIL", e.message ?: "保存失败", null)
+        }
+    }
+
+    private fun insertIntoGallery(bytes: ByteArray, name: String, mime: String): String {
+        val resolver = contentResolver
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val values = ContentValues().apply {
+                put(MediaStore.Images.Media.DISPLAY_NAME, name)
+                put(MediaStore.Images.Media.MIME_TYPE, mime)
+                put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/HiSwifties")
+            }
+            val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                ?: throw IllegalStateException("无法创建相册条目")
+            resolver.openOutputStream(uri)?.use { it.write(bytes) }
+                ?: throw IllegalStateException("无法写入相册")
+            return uri.toString()
+        }
+        val dir = File(
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
+            "HiSwifties"
+        )
+        if (!dir.exists()) dir.mkdirs()
+        val target = File(dir, name)
+        FileOutputStream(target).use { it.write(bytes) }
+        return target.absolutePath
+    }
+
+    @Deprecated("FlutterActivity 仍通过该方法转发插件结果")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode != pickRequestCode) {
+            super.onActivityResult(requestCode, resultCode, data)
+            return
+        }
+        val result = pendingPick
+        pendingPick = null
+        if (result == null) return
+
+        val uri = data?.data
+        if (resultCode != Activity.RESULT_OK || uri == null) {
+            result.success(null)
+            return
+        }
+        try {
+            val dir = File(filesDir, "picked")
+            if (!dir.exists()) dir.mkdirs()
+            val target = File(dir, "img_" + System.currentTimeMillis() + ".jpg")
+            val input = contentResolver.openInputStream(uri)
+            if (input == null) {
+                result.error("READ_FAIL", "读取图片失败", null)
+                return
+            }
+            input.use { stream -> stream.copyTo(target.outputStream()) }
+            result.success(target.absolutePath)
+        } catch (e: Exception) {
+            result.error("COPY_FAIL", e.message ?: "保存图片失败", null)
+        }
+    }
+}

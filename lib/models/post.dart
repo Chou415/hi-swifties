@@ -1,0 +1,52 @@
+/// 社区帖子模型
+class Post {
+  final String id;
+  final String authorName; // 昵称
+  final String authorAvatar; // 头像资源路径
+  final String time; // 发布时间（展示文案）
+  final String content; // 正文
+  final List<String> images; // 配图资源路径
+  final String? tag; // 话题标签（专辑 / 巡演 / 歌曲）
+  final int likes; // 点赞数
+  final int comments; // 评论数
+  final int bookmarks; // 收藏数
+
+  const Post({
+    required this.id,
+    required this.authorName,
+    required this.authorAvatar,
+    required this.time,
+    required this.content,
+    required this.images,
+    this.tag,
+    required this.likes,
+    required this.comments,
+    required this.bookmarks,
+  });
+
+  factory Post.fromJson(Map<String, dynamic> json) => Post(
+        id: json['id'] as String,
+        authorName: json['authorName'] as String,
+        authorAvatar: json['authorAvatar'] as String,
+        time: json['time'] as String,
+        content: json['content'] as String,
+        images: (json['images'] as List<dynamic>).cast<String>(),
+        tag: json['tag'] as String?,
+        likes: json['likes'] as int,
+        comments: json['comments'] as int,
+        bookmarks: json['bookmarks'] as int,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'authorName': authorName,
+        'authorAvatar': authorAvatar,
+        'time': time,
+        'content': content,
+        'images': images,
+        'tag': tag,
+        'likes': likes,
+        'comments': comments,
+        'bookmarks': bookmarks,
+      };
+}
