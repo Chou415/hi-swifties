@@ -1,0 +1,17 @@
+[build]
+  command = "git fetch --depth=1 origin web-dist && mkdir -p public && git archive FETCH_HEAD | tar -x -C public"
+  publish = "public"
+  functions = "netlify/functions"
+
+[functions]
+  node_bundler = "esbuild"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Frame-Options = "SAMEORIGIN"
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
