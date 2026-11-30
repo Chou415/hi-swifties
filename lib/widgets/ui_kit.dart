@@ -347,14 +347,18 @@ class HandwrittenTitle extends StatelessWidget {
       shaderCallback: (rect) => const LinearGradient(
         colors: [Color(0xFFE85A6B), Color(0xFFD066B8)],
       ).createShader(rect),
-      child: Text(
-        text,
-        style: TextStyle(
-          fontFamily: 'Handwritten',
-          fontSize: size,
-          height: 1.3,
-          color: Colors.white,
-          fontWeight: FontWeight.w600,
+      // 手写字形会超出文本框，留出内边距，避免被绘制区域裁掉顶部
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 5),
+        child: Text(
+          text,
+          style: TextStyle(
+            fontFamily: 'Handwritten',
+            fontSize: size,
+            height: 1.3,
+            color: Colors.white,
+            fontWeight: FontWeight.w600,
+          ),
         ),
       ),
     );
