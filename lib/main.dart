@@ -110,6 +110,7 @@ class _BootstrapGateState extends State<BootstrapGate> {
       follow = FollowStore();
 
       // 先探一次后端：连不上就整程走本地，避免每个请求都卡 15 秒
+      await ApiConfig.loadRuntimeBase(); // 读用户手动填过的服务器地址
       await ApiConfig.probe();
       debugPrint('[启动] 后端可达=${ApiConfig.hasBackend} ${ApiConfig.probeError ?? ''}');
 
@@ -478,13 +479,23 @@ class _MainScaffoldState extends State<MainScaffold> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      extendBody: true,
-      body: IndexedStack(index: _index, children: _pages),
-      bottomNavigationBar: _SoftBottomBar(
-        index: _index,
-        onSelect: (i) => setState(() => _index = i),
-        onCompose: _compose,
+    // 桌面/平板访问时收成手机宽度居中，避免内容被无限拉宽
+    return ColoredBox(
+      color: AppColors.pageBg,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 480),
+          child: Scaffold(
+            backgroundColor: AppColors.pageBg,
+            extendBody: true,
+            body: IndexedStack(index: _index, children: _pages),
+            bottomNavigationBar: _SoftBottomBar(
+              index: _index,
+              onSelect: (i) => setState(() => _index = i),
+              onCompose: _compose,
+            ),
+          ),
+        ),
       ),
     );
   }

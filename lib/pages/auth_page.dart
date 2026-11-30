@@ -201,46 +201,146 @@ class _AuthPageState extends State<AuthPage> {
 }
 
 
-/// 后端连通状态提示：让用户知道账号到底存哪儿
-class _BackendHint extends StatelessWidget {
+/// 后端连通状态提示：让用户知道账号到底存哪儿，也在这里改服务器地址
+class _BackendHint extends StatefulWidget {
   const _BackendHint();
+
+  @override
+  State<_BackendHint> createState() => _BackendHintState();
+}
+
+class _BackendHintState extends State<_BackendHint> {
+  bool _busy = false;
+
+  Future<void> _openServerSheet() async {
+    final ctrl = TextEditingController(
+      text: ApiConfig.baseUrl,
+    );
+    final saved = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text('服务器地址', style: TextStyle(fontSize: 17)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              '填电脑的局域网地址，手机和电脑要在同一个 Wi-Fi 下。',
+              style: TextStyle(fontSize: 12.5, height: 1.5),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: ctrl,
+              keyboardType: TextInputType.url,
+              autocorrect: false,
+              decoration: InputDecoration(
+                hintText: '192.168.1.100:8787',
+                hintStyle: const TextStyle(fontSize: 13),
+                isDense: true,
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            const Text(
+              '留空即纯本地模式，账号只存在这台手机。',
+              style: TextStyle(fontSize: 11.5, color: Color(0xFF9A7B72)),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('取消'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, ctrl.text),
+            child: const Text('保存'),
+          ),
+        ],
+      ),
+    );
+    if (saved == null) return;
+    var value = saved.trim();
+    if (value.isNotEmpty && !value.startsWith('http')) {
+      value = 'http://$value';
+    }
+    setState(() => _busy = true);
+    final ok = await ApiConfig.saveRuntimeBase(value);
+    if (!mounted) return;
+    setState(() => _busy = false);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(ok ? '已连上后端，账号可跨设备使用' : '连不上：确认地址、电脑服务已启动、同一 Wi-Fi'),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     late final String text;
     late final Color color;
-    if (!ApiConfig.configured) {
+    late final String action;
+    if (_busy) {
+      text = '正在连接…';
+      color = const Color(0xFF9A7B72);
+      action = '';
+    } else if (!ApiConfig.configured) {
       text = '本地模式：账号和内容都保存在这台设备上';
       color = const Color(0xFF9A7B72);
+      action = '设置';
     } else if (!ApiConfig.hasBackend) {
       text = '云端未连接，已切换本地模式：账号保存在本机';
       color = const Color(0xFFB0655E);
+      action = '重连';
     } else {
       text = '已连接云端，账号数据可跨设备使用';
       color = const Color(0xFF6C8A67);
+      action = '更换';
     }
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-      decoration: BoxDecoration(
-        color: color.withOpacity(0.08),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 6,
-            height: 6,
-            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-          ),
-          const SizedBox(width: 7),
-          Flexible(
-            child: Text(
-              text,
-              style: TextStyle(fontSize: 11.5, color: color, height: 1.3),
+    return InkWell(
+      onTap: _busy ? null : _openServerSheet,
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        decoration: BoxDecoration(
+          color: color.withOpacity(0.08),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 6,
+              height: 6,
+              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
             ),
-          ),
-        ],
+            const SizedBox(width: 7),
+            Flexible(
+              child: Text(
+                text,
+                style: TextStyle(fontSize: 11.5, color: color, height: 1.3),
+              ),
+            ),
+            if (action.isNotEmpty) ...[
+              const SizedBox(width: 6),
+              Text(
+                action,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  color: color,
+                  fontWeight: FontWeight.w600,
+                  decoration: TextDecoration.underline,
+                ),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }

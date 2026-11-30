@@ -17,7 +17,7 @@ import urllib.request
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.abspath(os.path.join(HERE, "..", "dist_web"))
+ROOT = os.environ.get("WEB_ROOT") or os.path.abspath(os.path.join(HERE, "..", "dist_web"))
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8099
 BACKEND = sys.argv[2] if len(sys.argv) > 2 else "http://127.0.0.1:8787"
 PROXY_PREFIXES = ("/api/", "/auth/", "/uploads/")

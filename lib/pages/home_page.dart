@@ -475,8 +475,8 @@ class _FeedVideoCard extends StatelessWidget {
             onTap: onTap,
             child: ClipRRect(
               borderRadius: BorderRadius.circular(14),
-              child: AspectRatio(
-                aspectRatio: 16 / 10,
+              child: SizedBox(
+                height: 208,
                 child: Stack(
                   fit: StackFit.expand,
                   children: [

@@ -17,12 +17,41 @@ class ApiConfig {
     defaultValue: '',
   );
 
+  /// 运行时在 App 内设置的地址（安卓连自己电脑上的后端），优先级最高。
+  static String _runtimeBase = '';
+  static const String _prefKey = 'api_base_url';
+
+  /// 启动时读一次用户填过的服务器地址
+  static Future<void> loadRuntimeBase() async {
+    try {
+      final sp = await SharedPreferences.getInstance();
+      _runtimeBase = (sp.getString(_prefKey) ?? '').trim();
+    } catch (_) {
+      _runtimeBase = '';
+    }
+  }
+
+  /// 保存并立刻重新探测；传空字符串表示恢复默认
+  static Future<bool> saveRuntimeBase(String value) async {
+    final v = value.trim();
+    _runtimeBase = v;
+    try {
+      final sp = await SharedPreferences.getInstance();
+      if (v.isEmpty) {
+        await sp.remove(_prefKey);
+      } else {
+        await sp.setString(_prefKey, v);
+      }
+    } catch (_) {}
+    return probe();
+  }
+
   /// 实际使用的后端地址。
   ///
-  /// 优先级：编译期 `API_BASE_URL` → Web 端同源（`Uri.base.origin`）→ 空（纯本地）。
-  /// Web 版本用单端口反代把 `/auth` `/api` `/health` 转到 Node 后端，
-  /// 所以不需要额外传 dart-define 就能连上。
+  /// 优先级：App 内设置 → 编译期 `API_BASE_URL` → Web 端同源（`Uri.base.origin`）→ 空（纯本地）。
   static String get baseUrl {
+    final runtime = _runtimeBase.trim();
+    if (runtime.isNotEmpty) return runtime;
     final env = _envBase.trim();
     if (env.isNotEmpty) return env;
     if (kIsWeb) return Uri.base.origin;
