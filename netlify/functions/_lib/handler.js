@@ -5,6 +5,7 @@ import { getStore } from "@netlify/blobs";
 
 const store = getStore("hi-swifties");
 const INVITE_FREE = process.env.INVITE_FREE === "1";
+const SURVEY_KEY = process.env.SURVEY_KEY || "swifties-survey-2026";
 
 const EMPTY = {
   users: [],
@@ -17,6 +18,7 @@ const EMPTY = {
   likes: {},
   bookmarks: {},
   invites: [],
+  surveys: [],
 };
 
 let db = structuredClone(EMPTY);
@@ -489,6 +491,91 @@ export async function handle(req) {
   }
 
   // ——— 数据迁移 ———
+
+  // ——— 内测问卷 ———
+  if (route === "/api/survey" && req.method === "POST") {
+    const body = await readBody(req);
+    const code = String(body.code || "").replace(/\s+/g, "").toUpperCase();
+    if (!code) return json(400, { message: "请填内测邀请码" });
+    const slot = db.invites.find((i) => i.code === code);
+    if (!slot) return json(400, { message: "这个邀请码不在内测名单里，核对一下大小写和中间的横杠" });
+    if (slot.group !== "android" && slot.group !== "ios") return json(200, { ok: true, seq: 0, test: true });
+    const rating = Number(body.rating || 0);
+    if (!(rating >= 1 && rating <= 5)) return json(400, { message: "先给个体验评分吧" });
+    const nickname = String(body.nickname || "").trim().slice(0, 30);
+    if (!nickname) return json(400, { message: "留个称呼吧，方便认人" });
+    if (!db.surveys) db.surveys = [];
+    if (db.surveys.some((s) => s.code === code)) return json(409, { message: "这个码已经填过了，不用重复提交" });
+    const rec = {
+      id: uid(),
+      code,
+      group: slot.group,
+      nickname,
+      device: String(body.device || "").trim().slice(0, 60),
+      rating,
+      likes: Array.isArray(body.likes) ? body.likes.slice(0, 8).map(String) : [],
+      problems: Array.isArray(body.problems) ? body.problems.slice(0, 8).map(String) : [],
+      comment: String(body.comment || "").trim().slice(0, 500),
+      contact: String(body.contact || "").trim().slice(0, 80),
+      willing: String(body.willing || "").slice(0, 20),
+      registered: Boolean(slot.usedBy),
+      createdAt: new Date().toISOString(),
+    };
+    db.surveys.push(rec);
+    await saveDb();
+    return json(200, { ok: true, seq: db.surveys.length });
+  }
+
+  if (route === "/api/survey/summary" && req.method === "GET") {
+    if ((url.searchParams.get("key") || "") !== SURVEY_KEY) return json(403, { message: "无权访问" });
+    const list = db.surveys || [];
+    const byGroup = (g) => {
+      const total = db.invites.filter((i) => i.group === g).length;
+      return {
+        total,
+        filled: list.filter((s) => s.group === g).length,
+        registered: db.invites.filter((i) => i.group === g && i.usedBy).length,
+      };
+    };
+    const avg = list.length ? list.reduce((a, s) => a + s.rating, 0) / list.length : 0;
+    return json(200, {
+      ok: true,
+      total: list.length,
+      averageRating: Number(avg.toFixed(2)),
+      android: byGroup("android"),
+      ios: byGroup("ios"),
+      items: list,
+    });
+  }
+
+  if (route === "/api/survey/export" && req.method === "GET") {
+    if ((url.searchParams.get("key") || "") !== SURVEY_KEY) return json(403, { message: "无权访问" });
+    const list = db.surveys || [];
+    const esc = (v) => `"${String(v == null ? "" : v).replace(/"/g, '""')}"`;
+    const head = ["邀请码", "平台", "昵称", "机型", "评分", "喜欢的功能", "遇到的问题", "想说的话", "联系方式", "继续参与", "已注册", "提交时间"];
+    const rows = [head.map(esc).join(",")];
+    for (const s of list) {
+      rows.push([
+        s.code,
+        s.group === "android" ? "安卓" : "iOS",
+        s.nickname, s.device, s.rating,
+        (s.likes || []).join(" / "), (s.problems || []).join(" / "),
+        s.comment, s.contact, s.willing,
+        s.registered ? "是" : "否",
+        s.createdAt,
+      ].map(esc).join(","));
+    }
+    return new Response("\ufeff" + rows.join("\n"), {
+      status: 200,
+      headers: {
+        ...CORS,
+        "Content-Type": "text/csv; charset=utf-8",
+        "Content-Disposition": 'attachment; filename="hi-swifties-survey.csv"',
+        "Cache-Control": "no-store",
+      },
+    });
+  }
+
   if (route === "/admin/import" && req.method === "POST") {
     if (db.users.length > 0 || db.invites.length > 0) return json(409, { message: "库里已有数据，拒绝覆盖" });
     const body = await readBody(req);

@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>内测体验问卷 · Hi, Swifties</title>
+<meta name="theme-color" content="#E5636E">
+<style>
+  :root{
+    --red:#E5636E; --deep:#C4555F; --coral:#E63946; --orange:#FF8C69;
+    --peach:#FFB5A7; --sakura:#F4A6C6; --lilac:#B565D8;
+    --paper:#FDF6F7; --ink:#3E2B2E; --muted:#8E6E74; --line:#F3E0E3;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{
+    margin:0;background:var(--paper);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    font-size:16px;line-height:1.65;padding-bottom:32px;
+  }
+  .wrap{max-width:520px;margin:0 auto;padding:0 18px}
+  .hero{
+    background:linear-gradient(120deg,var(--coral) 0%,var(--orange) 32%,var(--peach) 58%,var(--sakura) 80%,var(--lilac) 100%);
+    color:#fff;padding:34px 22px 30px;border-radius:0 0 26px 26px;
+    box-shadow:0 10px 26px rgba(230,57,70,.18);
+  }
+  .hero .kicker{font-size:11px;letter-spacing:.32em;text-transform:uppercase;opacity:.9}
+  .hero h1{
+    font-family:"Songti SC",Georgia,"Times New Roman",serif;font-style:italic;
+    font-size:32px;margin:8px 0 4px;font-weight:600;letter-spacing:.5px;
+  }
+  .hero p{margin:0;font-size:13.5px;opacity:.95}
+  .card{
+    background:#fff;border-radius:18px;padding:20px 18px;margin-top:16px;
+    box-shadow:0 6px 20px rgba(197,120,130,.08);
+  }
+  .field{margin-bottom:22px}
+  .field:last-child{margin-bottom:6px}
+  label.q{display:block;font-size:15px;font-weight:600;margin-bottom:9px}
+  label.q .req{color:var(--deep);margin-left:3px}
+  label.q .hint{font-weight:400;font-size:12.5px;color:var(--muted);margin-left:6px}
+  input[type=text],textarea{
+    width:100%;border:1px solid var(--line);background:#FFFCFC;border-radius:12px;
+    padding:12px 14px;font-size:16px;color:var(--ink);outline:none;font-family:inherit;
+    transition:border-color .18s, box-shadow .18s;
+  }
+  input[type=text]:focus,textarea:focus{border-color:var(--red);box-shadow:0 0 0 3px rgba(229,99,110,.12)}
+  input::placeholder,textarea::placeholder{color:#C6AEB3}
+  textarea{resize:vertical;min-height:88px;line-height:1.6}
+  .code-input{letter-spacing:.14em;font-weight:600;text-transform:uppercase;font-size:17px}
+
+  .stars{display:flex;gap:8px}
+  .star{
+    flex:1;border:1px solid var(--line);background:#FFFCFC;border-radius:12px;
+    padding:11px 0;text-align:center;cursor:pointer;transition:all .16s;font-size:15px;color:var(--muted);
+  }
+  .star b{display:block;font-size:18px;line-height:1.2;color:#D9BFC4;transition:all .16s}
+  .star.on{border-color:var(--red);background:linear-gradient(160deg,#FFF1F2,#FFE7EC);color:var(--deep)}
+  .star.on b{color:var(--red);transform:scale(1.06)}
+
+  .chips{display:flex;flex-wrap:wrap;gap:8px}
+  .chip{
+    border:1px solid var(--line);background:#FFFCFC;color:#6B5156;border-radius:999px;
+    padding:8px 14px;font-size:13.5px;cursor:pointer;transition:all .16s;user-select:none;
+  }
+  .chip.on{background:linear-gradient(160deg,#FFF1F2,#FFE3EA);border-color:var(--red);color:var(--deep);font-weight:600}
+
+  .submit{
+    width:100%;border:0;border-radius:14px;padding:16px;font-size:16.5px;font-weight:600;color:#fff;
+    background:linear-gradient(100deg,var(--coral),var(--red) 55%,var(--sakura));
+    box-shadow:0 10px 22px rgba(230,57,70,.24);cursor:pointer;margin-top:6px;
+    transition:transform .12s, opacity .2s;
+  }
+  .submit:active{transform:scale(.985)}
+  .submit[disabled]{opacity:.6}
+
+  .msg{margin-top:12px;font-size:14px;min-height:20px;text-align:center}
+  .msg.err{color:var(--deep);font-weight:600}
+  .msg.info{color:var(--muted)}
+
+  .done{display:none;text-align:center;padding:40px 10px 30px}
+  .done .tick{
+    width:74px;height:74px;border-radius:50%;margin:0 auto 18px;
+    background:linear-gradient(140deg,var(--coral),var(--sakura));color:#fff;
+    font-size:36px;line-height:74px;box-shadow:0 10px 24px rgba(230,57,70,.24);
+  }
+  .done h2{font-family:"Songti SC",Georgia,serif;font-style:italic;font-size:26px;margin:0 0 8px;color:var(--deep)}
+  .done p{color:var(--muted);font-size:14.5px;margin:6px 0}
+  .done .seq{font-weight:700;color:var(--ink)}
+
+  .foot{text-align:center;color:#B79CA1;font-size:12px;margin-top:22px;line-height:1.8}
+  .foot b{color:var(--deep);font-family:"Songti SC",Georgia,serif;font-style:italic;font-size:13px}
+  .note{background:#fff;border:1px dashed #F0BFC6;border-radius:14px;padding:14px 16px;font-size:13px;color:#7E5B62;margin-top:16px;line-height:1.75}
+  .note b{color:var(--deep)}
+</style>
+</head>
+<body>
+
+<div class="hero">
+  <div class="wrap" style="padding:0">
+    <div class="kicker">A place for Swifties</div>
+    <h1>Hi, Swifties</h1>
+    <p>内测体验问卷 · 大概 2 分钟</p>
+  </div>
+</div>
+
+<div class="wrap">
+  <form id="form" class="card" novalidate>
+
+    <div class="field">
+      <label class="q">你的内测邀请码<span class="req">*</span></label>
+      <input id="code" type="text" class="code-input" placeholder="A-XXXXXX 或 I-XXXXXX" autocomplete="off" autocapitalize="characters" spellcheck="false">
+      <div class="hint" style="font-size:12.5px;color:var(--muted);margin-top:7px">就是你注册时用的那一串，A 开头是安卓，I 开头是 iPhone。一个码只能填一次。</div>
+    </div>
+
+    <div class="field">
+      <label class="q">怎么称呼你<span class="req">*</span></label>
+      <input id="nickname" type="text" maxlength="30" placeholder="昵称就行，写英文也可以">
+    </div>
+
+    <div class="field">
+      <label class="q">你用的手机<span class="hint">选填</span></label>
+      <input id="device" type="text" maxlength="60" placeholder="比如 iPhone 14 / 红米 K60">
+    </div>
+
+    <div class="field">
+      <label class="q">整体体验打几分<span class="req">*</span></label>
+      <div class="stars" id="stars">
+        <div class="star" data-v="1"><b>1</b>难用</div>
+        <div class="star" data-v="2"><b>2</b></div>
+        <div class="star" data-v="3"><b>3</b>一般</div>
+        <div class="star" data-v="4"><b>4</b></div>
+        <div class="star" data-v="5"><b>5</b>很好</div>
+      </div>
+    </div>
+
+    <div class="field">
+      <label class="q">最喜欢哪几个部分<span class="hint">可多选</span></label>
+      <div class="chips" id="likes">
+        <div class="chip" data-v="动态流">动态流</div>
+        <div class="chip" data-v="专辑博物馆">专辑博物馆</div>
+        <div class="chip" data-v="搜索">搜索</div>
+        <div class="chip" data-v="签到与徽章">签到与徽章</div>
+        <div class="chip" data-v="视频">视频</div>
+        <div class="chip" data-v="个人主页">个人主页</div>
+        <div class="chip" data-v="开屏和视觉">开屏和视觉</div>
+      </div>
+    </div>
+
+    <div class="field">
+      <label class="q">遇到过什么问题<span class="hint">可多选，没有就跳过</span></label>
+      <div class="chips" id="problems">
+        <div class="chip" data-v="装不上">装不上</div>
+        <div class="chip" data-v="打不开或白屏">打不开或白屏</div>
+        <div class="chip" data-v="注册失败">注册失败</div>
+        <div class="chip" data-v="邀请码不对">邀请码不对</div>
+        <div class="chip" data-v="加载很慢">加载很慢</div>
+        <div class="chip" data-v="闪退">闪退</div>
+        <div class="chip" data-v="发帖发不出去">发帖发不出去</div>
+        <div class="chip" data-v="还没深入用">还没深入用</div>
+      </div>
+    </div>
+
+    <div class="field">
+      <label class="q">想说的都可以写<span class="hint">选填</span></label>
+      <textarea id="comment" maxlength="500" placeholder="哪里不顺手、想要什么功能、或者单纯想说句话"></textarea>
+    </div>
+
+    <div class="field">
+      <label class="q">联系方式<span class="hint">选填，方便回访</span></label>
+      <input id="contact" type="text" maxlength="80" placeholder="微信 / QQ / 邮箱都行">
+    </div>
+
+    <div class="field">
+      <label class="q">后面还愿意继续参与吗</label>
+      <div class="chips" id="willing">
+        <div class="chip" data-v="愿意">愿意</div>
+        <div class="chip" data-v="看情况">看情况</div>
+        <div class="chip" data-v="就先这样">就先这样</div>
+      </div>
+    </div>
+
+    <button class="submit" id="btn" type="submit">提交问卷</button>
+    <div class="msg" id="msg"></div>
+  </form>
+
+  <div class="done" id="done">
+    <div class="tick">✓</div>
+    <h2>Thank you</h2>
+    <p>你是第 <span class="seq" id="seq">—</span> 位填完的 Swiftie。</p>
+    <p>每一条我都会自己看，难受的地方会改。</p>
+  </div>
+
+  <div class="note">
+    <b>说明一下</b>：这个码是内测用的，一个码对应一个人，注册和填问卷都只认一次。数据只用来改进 App，不会拿去别的地方。
+  </div>
+
+  <div class="foot">
+    <b>Hi, Swifties</b> · 2006 — 2026<br>
+    Long live all the magic we made.
+  </div>
+</div>
+
+<script>
+(function(){
+  var rating = 0;
+  var likes = [], problems = [], willing = "";
+
+  var codeEl = document.getElementById('code');
+  codeEl.addEventListener('input', function(){
+    var p = codeEl.selectionStart;
+    codeEl.value = codeEl.value.toUpperCase();
+    codeEl.setSelectionRange(p, p);
+  });
+
+  document.getElementById('stars').addEventListener('click', function(e){
+    var el = e.target.closest('.star'); if(!el) return;
+    rating = Number(el.dataset.v);
+    [].forEach.call(this.children, function(c){
+      c.classList.toggle('on', Number(c.dataset.v) <= rating);
+    });
+  });
+
+  function bindChips(id, single, setter){
+    var box = document.getElementById(id);
+    box.addEventListener('click', function(e){
+      var el = e.target.closest('.chip'); if(!el) return;
+      var v = el.dataset.v;
+      if(single){
+        [].forEach.call(box.children, function(c){ c.classList.toggle('on', c === el); });
+        setter(v);
+      } else {
+        el.classList.toggle('on');
+        setter(v, el.classList.contains('on'));
+      }
+    });
+  }
+  bindChips('likes', false, function(v, on){
+    if(on) likes.push(v); else likes = likes.filter(function(x){ return x !== v; });
+  });
+  bindChips('problems', false, function(v, on){
+    if(on) problems.push(v); else problems = problems.filter(function(x){ return x !== v; });
+  });
+  bindChips('willing', true, function(v){ willing = v; });
+
+  var msg = document.getElementById('msg');
+  var btn = document.getElementById('btn');
+
+  function say(text, type){
+    msg.className = 'msg ' + (type || 'info');
+    msg.textContent = text || '';
+  }
+
+  document.getElementById('form').addEventListener('submit', function(e){
+    e.preventDefault();
+    var code = codeEl.value.replace(/\s+/g, '').toUpperCase();
+    var nickname = document.getElementById('nickname').value.trim();
+
+    if(!code){ say('先把邀请码填上', 'err'); codeEl.focus(); return; }
+    if(!/^[AI]-[A-Z0-9]{6}$/.test(code)){ say('邀请码格式是 A-XXXXXX 或 I-XXXXXX，检查一下', 'err'); codeEl.focus(); return; }
+    if(!nickname){ say('留个称呼吧', 'err'); document.getElementById('nickname').focus(); return; }
+    if(!rating){ say('先给个评分，点一下上面的数字', 'err'); return; }
+
+    btn.disabled = true; btn.textContent = '提交中…'; say('');
+
+    fetch('/api/survey', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        code: code,
+        nickname: nickname,
+        device: document.getElementById('device').value.trim(),
+        rating: rating,
+        likes: likes,
+        problems: problems,
+        comment: document.getElementById('comment').value.trim(),
+        contact: document.getElementById('contact').value.trim(),
+        willing: willing
+      })
+    }).then(function(r){ return r.json().then(function(d){ return {ok:r.ok, d:d}; }); })
+      .then(function(res){
+        if(res.ok){
+          document.getElementById('form').style.display = 'none';
+          document.getElementById('seq').textContent = res.d.seq || '—';
+          document.getElementById('done').style.display = 'block';
+          window.scrollTo({top:0, behavior:'smooth'});
+        } else {
+          say(res.d.message || '提交失败，稍后再试', 'err');
+          btn.disabled = false; btn.textContent = '提交问卷';
+        }
+      })
+      .catch(function(){
+        say('网络不太好，再点一次试试', 'err');
+        btn.disabled = false; btn.textContent = '提交问卷';
+      });
+  });
+})();
+</script>
+</body>
+</html>

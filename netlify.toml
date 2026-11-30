@@ -1,5 +1,5 @@
 [build]
-  command = "git fetch --depth=1 origin web-dist && mkdir -p public && git archive FETCH_HEAD | tar -x -C public"
+  command = "git fetch --depth=1 origin web-dist && mkdir -p public && git archive FETCH_HEAD | tar -x -C public && cp -r static/. public/"
   publish = "public"
   functions = "netlify/functions"
 
