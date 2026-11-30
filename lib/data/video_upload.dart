@@ -1,8 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:http/http.dart' as http;
+import 'package:image_picker/image_picker.dart' show XFile;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'auth_api.dart';
@@ -39,16 +42,6 @@ class VideoUploader {
   }) async {
     onProgress?.call(0);
 
-    final file = File(path);
-    if (!await file.exists()) {
-      throw VideoUploadException('找不到这个视频文件，重新选一次吧');
-    }
-    final size = await file.length();
-    if (size == 0) throw VideoUploadException('这个视频是空的');
-    if (size > maxBytes) {
-      throw VideoUploadException('视频太大了，先剪到 300MB 以内再传');
-    }
-
     final prefs = await SharedPreferences.getInstance();
     final authToken = TokenStore(prefs).token;
     if (authToken == null || authToken.isEmpty) {
@@ -58,10 +51,41 @@ class VideoUploader {
       throw VideoUploadException('App 没连上服务器，先检查网络');
     }
 
-    // 5MB 以内的短片段直接放站内，零配置、不用任何第三方账号
-    if (size <= siteMaxBytes) {
-      return _uploadToSite(file, authToken, onProgress);
+    // 网页版（iOS 加到主屏幕、电脑浏览器）拿不到真实文件路径，
+    // 相册选中的其实是一个 blob: URL，只能整段读进内存。
+    Uint8List? bytes;
+    int size;
+    if (kIsWeb) {
+      try {
+        final xf = XFile(path);
+        bytes = await xf.readAsBytes();
+      } catch (_) {
+        throw VideoUploadException('浏览器读不到这个视频，重新选一次');
+      }
+      size = bytes.length;
+    } else {
+      final file = File(path);
+      if (!await file.exists()) {
+        throw VideoUploadException('找不到这个视频文件，重新选一次吧');
+      }
+      size = await file.length();
     }
+
+    if (size == 0) throw VideoUploadException('这个视频是空的');
+    if (size > maxBytes) {
+      throw VideoUploadException('视频太大了，先剪到 300MB 以内再传');
+    }
+
+    // 4.5MB 以内的短片段直接放站内，零配置、不用任何第三方账号
+    if (size <= siteMaxBytes) {
+      final data = bytes ?? await File(path).readAsBytes();
+      return _uploadToSite(data, authToken, path, onProgress);
+    }
+
+    if (kIsWeb) {
+      throw VideoUploadException('网页版只能传 4.5MB 以内，先用剪映压一下');
+    }
+    final file = File(path);
 
     // 1. 换凭据
     late final Map<String, dynamic> config;
@@ -213,12 +237,11 @@ class VideoUploader {
   }
 
   static Future<String> _uploadToSite(
-    File file,
+    Uint8List bytes,
     String authToken,
+    String path,
     void Function(double)? onProgress,
   ) async {
-    onProgress?.call(0.15);
-    final bytes = await file.readAsBytes();
     onProgress?.call(0.35);
     try {
       final res = await http
@@ -226,7 +249,7 @@ class VideoUploader {
             ApiConfig.url('/api/video/upload'),
             headers: {
               'Accept': 'application/json',
-              'Content-Type': _mimeOf(file.path),
+              'Content-Type': _mimeOf(path),
               'Authorization': 'Bearer $authToken',
             },
             body: bytes,
