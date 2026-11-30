@@ -1,0 +1,17 @@
+[Unit]
+Description=Hi, Swifties backend
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/hi-swifties/server
+ExecStart=/usr/bin/env node index.js
+Restart=always
+RestartSec=3
+Environment=PORT=8787
+Environment=NODE_ENV=production
+# 数据与上传都落在 server/data 下，重装服务不丢
+ReadWritePaths=/opt/hi-swifties/server/data
+
+[Install]
+WantedBy=multi-user.target

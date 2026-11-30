@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -10,10 +11,23 @@ import 'package:shared_preferences/shared_preferences.dart';
 ///   flutter build apk --dart-define=API_BASE_URL=http://192.168.1.3:8787
 /// 留空则退回纯本地模式（账号与数据只存本机）。
 class ApiConfig {
-  static const String baseUrl = String.fromEnvironment(
+  /// 编译期注入的地址（APK 用）。
+  static const String _envBase = String.fromEnvironment(
     'API_BASE_URL',
     defaultValue: '',
   );
+
+  /// 实际使用的后端地址。
+  ///
+  /// 优先级：编译期 `API_BASE_URL` → Web 端同源（`Uri.base.origin`）→ 空（纯本地）。
+  /// Web 版本用单端口反代把 `/auth` `/api` `/health` 转到 Node 后端，
+  /// 所以不需要额外传 dart-define 就能连上。
+  static String get baseUrl {
+    final env = _envBase.trim();
+    if (env.isNotEmpty) return env;
+    if (kIsWeb) return Uri.base.origin;
+    return '';
+  }
 
   /// 注册接口：POST，请求体 { email, nickname, password }
   static const String registerPath = '/auth/register';
