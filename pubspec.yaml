@@ -36,8 +36,8 @@ flutter:
     - assets/posts/
     - assets/avatars/
     - assets/news/
-  # 手写体暂未落地：assets/fonts/handwritten.ttf 缺失时会导致构建失败，先注释
-  # fonts:
-  #   - family: Handwritten
-  #     fonts:
-  #       - asset: assets/fonts/handwritten.ttf
+  # 手写体：Caveat（SIL OFL 1.1），用于开屏页签名打字机效果
+  fonts:
+    - family: Handwritten
+      fonts:
+        - asset: assets/fonts/Caveat.ttf
