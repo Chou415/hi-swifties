@@ -71,9 +71,10 @@ class _ProfilePageState extends State<ProfilePage> {
         : (remote?.nickname ?? account?.nickname ?? '未登录');
     final avatarPath =
         user.avatarPath.isNotEmpty ? user.avatarPath : (remote?.avatar ?? '');
-    final bio = user.bio.isNotEmpty
-        ? user.bio
-        : (remote?.bio ?? (account == null ? '登录后可同步数据' : 'Concert Photographer'));
+    final rawBio = user.bio.isNotEmpty ? user.bio : (remote?.bio ?? '');
+    final bio = rawBio.trim().isNotEmpty
+        ? rawBio
+        : (account == null && remote == null ? '登录后可同步数据' : '写一句简介，让其他 Swiftie 认识你');
 
     // 我发的内容
     final myPosts = provider.posts.posts
