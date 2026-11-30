@@ -24,8 +24,38 @@ class ApiConfig {
   /// 当前用户信息接口：GET，请求头携带 Authorization: Bearer <token>
   static const String mePath = '/auth/me';
 
-  /// 是否已配置后端地址
-  static bool get hasBackend => baseUrl.trim().isNotEmpty;
+  /// 探测超时：手机连不上时不能干等
+  static const Duration probeTimeout = Duration(milliseconds: 2500);
+
+  static bool _reachable = false;
+  static String? probeError;
+
+  /// 是否配置了后端地址（编译期决定）
+  static bool get configured => baseUrl.trim().isNotEmpty;
+
+  /// 配置了地址且探测可达，才真正走后端；否则一切数据留在本机
+  static bool get hasBackend => configured && _reachable;
+
+  /// 启动时探一次 /health，2.5 秒内没响应就按离线处理
+  static Future<bool> probe() async {
+    if (!configured) return false;
+    try {
+      final res = await http
+          .get(Uri.parse('${baseUrl.trim()}/health'))
+          .timeout(probeTimeout);
+      _reachable = res.statusCode >= 200 && res.statusCode < 500;
+      if (!_reachable) probeError = 'HTTP ${res.statusCode}';
+    } catch (e) {
+      _reachable = false;
+      probeError = '$e';
+    }
+    return _reachable;
+  }
+
+  /// 运行中一旦出现网络级失败，就地转为离线，避免每个请求都等 15 秒
+  static void markUnreachable() {
+    _reachable = false;
+  }
 
   static Uri url(String path) => Uri.parse('${baseUrl.trim()}$path');
 }

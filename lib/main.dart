@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'data/api_client.dart';
+import 'data/auth_api.dart';
 import 'data/auth_store.dart';
 import 'data/comment_store.dart';
 import 'data/favorite_store.dart';
@@ -104,6 +105,10 @@ class _BootstrapGateState extends State<BootstrapGate> {
       tracks = TrackStore();
       videos = VideoStore();
       follow = FollowStore();
+
+      // 先探一次后端：连不上就整程走本地，避免每个请求都卡 15 秒
+      await ApiConfig.probe();
+      debugPrint('[启动] 后端可达=${ApiConfig.hasBackend} ${ApiConfig.probeError ?? ''}');
 
       await _load('收藏', store.load);
       await _load('记录', records.load);

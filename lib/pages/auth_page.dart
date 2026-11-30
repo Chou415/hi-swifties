@@ -62,8 +62,13 @@ class _AuthPageState extends State<AuthPage> {
     if (!mounted) return;
     setState(() => _busy = false);
     if (!ok) {
-      setState(() => _error =
-          auth.lastError ?? (_isRegister ? '该邮箱已注册' : '邮箱或密码不正确'));
+      final offline = !ApiConfig.hasBackend;
+      setState(() => _error = auth.lastError ??
+          (_isRegister
+              ? '该邮箱已注册'
+              : offline
+                  ? '本机没有这个账号，当前是本地模式，请先注册'
+                  : '邮箱或密码不正确'));
       return;
     }
     Navigator.of(context).pushReplacement(
@@ -105,6 +110,8 @@ class _AuthPageState extends State<AuthPage> {
                     ),
                   ),
                 ),
+                const SizedBox(height: 12),
+                const _BackendHint(),
                 const SizedBox(height: AppSpacing.gapMedium),
                 Text(
                   _isRegister ? '创建账号' : '登录继续',
@@ -188,6 +195,52 @@ class _AuthPageState extends State<AuthPage> {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+
+/// 后端连通状态提示：让用户知道账号到底存哪儿
+class _BackendHint extends StatelessWidget {
+  const _BackendHint();
+
+  @override
+  Widget build(BuildContext context) {
+    late final String text;
+    late final Color color;
+    if (!ApiConfig.configured) {
+      text = '本地模式：账号和内容都保存在这台设备上';
+      color = const Color(0xFF9A7B72);
+    } else if (!ApiConfig.hasBackend) {
+      text = '云端未连接，已切换本地模式：账号保存在本机';
+      color = const Color(0xFFB0655E);
+    } else {
+      text = '已连接云端，账号数据可跨设备使用';
+      color = const Color(0xFF6C8A67);
+    }
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.08),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 6,
+            height: 6,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 7),
+          Flexible(
+            child: Text(
+              text,
+              style: TextStyle(fontSize: 11.5, color: color, height: 1.3),
+            ),
+          ),
+        ],
       ),
     );
   }

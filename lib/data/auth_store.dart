@@ -123,9 +123,14 @@ class AuthStore extends ChangeNotifier {
         notifyListeners();
         return true;
       } on ApiException catch (e) {
-        _lastError = e.message;
-        if (e.code == 'EMAIL_TAKEN') return false;
-        rethrow;
+        if (e.statusCode != 0) {
+          // 服务端明确拒绝（邮箱已被占用等），照实返回
+          _lastError = e.message;
+          return false;
+        }
+        // 网络不可达：就地转离线，注册落到本机
+        ApiConfig.markUnreachable();
+        debugPrint('[AuthStore] 后端不可达，注册转本地：${e.message}');
       }
     }
 
@@ -151,9 +156,17 @@ class AuthStore extends ChangeNotifier {
         notifyListeners();
         return true;
       } on ApiException catch (e) {
-        _lastError = e.message;
-        if (e.statusCode == 401) return false;
-        rethrow;
+        if (e.statusCode == 401) {
+          _lastError = e.message;
+          return false;
+        }
+        if (e.statusCode != 0) {
+          _lastError = e.message;
+          rethrow;
+        }
+        // 网络不可达：优先用本机账号登录
+        ApiConfig.markUnreachable();
+        debugPrint('[AuthStore] 后端不可达，登录转本地：${e.message}');
       }
     }
 
