@@ -27,7 +27,10 @@ class VideoUploader {
   static const Duration _configTimeout = Duration(seconds: 15);
   static const Duration _uploadTimeout = Duration(minutes: 20);
 
-  /// 单文件上限，GitHub Release 本身允许 2GB，这里按移动网络友好收一收。
+  /// 站内直传上限（Netlify 请求体 6MB，留余量）。
+  static const int siteMaxBytes = 5 * 1024 * 1024;
+
+  /// 走 GitHub 时的单文件上限，按移动网络友好收一收。
   static const int maxBytes = 300 * 1024 * 1024;
 
   static Future<String> upload(
@@ -53,6 +56,11 @@ class VideoUploader {
     }
     if (!ApiConfig.configured) {
       throw VideoUploadException('App 没连上服务器，先检查网络');
+    }
+
+    // 5MB 以内的短片段直接放站内，零配置、不用任何第三方账号
+    if (size <= siteMaxBytes) {
+      return _uploadToSite(file, authToken, onProgress);
     }
 
     // 1. 换凭据
@@ -202,5 +210,68 @@ class VideoUploader {
     if (i < 0 || i < path.length - 6) return '';
     final ext = path.substring(i).toLowerCase();
     return ext;
+  }
+
+  static Future<String> _uploadToSite(
+    File file,
+    String authToken,
+    void Function(double)? onProgress,
+  ) async {
+    onProgress?.call(0.15);
+    final bytes = await file.readAsBytes();
+    onProgress?.call(0.35);
+    try {
+      final res = await http
+          .post(
+            ApiConfig.url('/api/video/upload'),
+            headers: {
+              'Accept': 'application/json',
+              'Content-Type': _mimeOf(file.path),
+              'Authorization': 'Bearer $authToken',
+            },
+            body: bytes,
+          )
+          .timeout(const Duration(minutes: 3));
+      String message = '';
+      String url = '';
+      try {
+        final data = jsonDecode(utf8.decode(res.bodyBytes));
+        if (data is Map) {
+          message = (data['message'] ?? '').toString();
+          url = (data['url'] ?? '').toString();
+        }
+      } catch (_) {}
+      if (res.statusCode != 200 || url.isEmpty) {
+        throw VideoUploadException(
+          message.isEmpty ? '上传失败（${res.statusCode}）' : message,
+        );
+      }
+      onProgress?.call(1);
+      return _absolute(url);
+    } on VideoUploadException {
+      rethrow;
+    } on TimeoutException {
+      throw VideoUploadException('上传超时了，换个网络再试');
+    } catch (_) {
+      throw VideoUploadException('上传中断，先检查网络');
+    }
+  }
+
+  static String _absolute(String path) {
+    if (path.startsWith('http')) return path;
+    final base = ApiConfig.baseUrl.trim().replaceAll(RegExp(r'/+$'), '');
+    return '$base$path';
+  }
+
+  static String _mimeOf(String path) {
+    final ext = _extOf(path);
+    switch (ext) {
+      case '.webm':
+        return 'video/webm';
+      case '.mov':
+        return 'video/quicktime';
+      default:
+        return 'video/mp4';
+    }
   }
 }
