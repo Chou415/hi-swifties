@@ -7,7 +7,9 @@ import '../models/comment.dart';
 import '../models/video_item.dart';
 import '../services/native_bridge.dart';
 import '../theme/app_colors.dart';
+import '../utils/video_url.dart';
 import '../widgets/app_image.dart';
+import 'video_player_page.dart';
 
 /// 沉浸式视频流（小红书式）。
 ///
@@ -238,6 +240,15 @@ class _VideoSlide extends StatelessWidget {
   Future<void> _play(BuildContext context) async {
     final videos = ListenableProvider.of(context).videos;
     final url = videos.playUrl(video);
+
+    // 直链就在 App 内播，页面地址才交给浏览器
+    if (VideoUrl.isPlayable(url)) {
+      await Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => VideoPlayerPage(video: video)),
+      );
+      return;
+    }
+
     final ok = await NativeBridge.openUrl(url);
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(

@@ -417,7 +417,7 @@ class _VideoEditPageState extends State<VideoEditPage> {
               controller: _urlController,
               decoration: const InputDecoration(
                 labelText: '视频链接（选填）',
-                hintText: 'B站 / YouTube 链接；留空则按标题搜索',
+                hintText: '直链 mp4 可在 App 内播放；B站 / YouTube 会跳浏览器',
               ),
               keyboardType: TextInputType.url,
             ),
