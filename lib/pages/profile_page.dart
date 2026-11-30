@@ -3,18 +3,24 @@ import 'package:flutter/material.dart';
 import '../data/favorite_store.dart';
 import '../data/local_record_store.dart';
 import '../main.dart';
+import '../models/post.dart';
+import '../models/video_item.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../widgets/app_image.dart';
+import '../widgets/ui_kit.dart';
 import 'auth_page.dart';
 import 'badges_page.dart';
 import 'edit_profile_page.dart';
 import 'favorites_page.dart';
 import 'points_page.dart';
+import 'post_detail_page.dart';
 import 'records_page.dart';
+import 'search_page.dart';
 import 'stats_page.dart';
+import 'video_feed_page.dart';
 
-/// 我的 · 个人中心
+/// 我的 · 设计版个人主页
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
 
@@ -67,44 +73,73 @@ class _ProfilePageState extends State<ProfilePage> {
         user.avatarPath.isNotEmpty ? user.avatarPath : (remote?.avatar ?? '');
     final bio = user.bio.isNotEmpty
         ? user.bio
-        : (remote?.bio ?? (account == null ? '登录后同步收藏与记录' : '还没写简介，点右上角编辑一下'));
+        : (remote?.bio ?? (account == null ? '登录后可同步数据' : 'Concert Photographer'));
+
+    // 我发的内容
+    final myPosts = provider.posts.posts
+        .where((p) => p.authorName == nickname || p.authorId == account?.email)
+        .toList();
+    final myVideos = provider.videos.items
+        .where((v) => v.authorName == nickname || v.authorId == account?.email)
+        .toList();
+    final myMedia = <Object>[...myPosts, ...myVideos];
 
     return Scaffold(
-      appBar: AppBar(title: const Text('我的')),
-      body: ListView(
-        padding: const EdgeInsets.all(AppSpacing.paddingPage),
-        children: [
-          // 个人信息区
-          InkWell(
-            borderRadius: BorderRadius.circular(AppSpacing.radiusCard),
-            onTap: (account == null && remote == null) ? null : _editProfile,
-            child: Container(
-              padding: const EdgeInsets.all(AppSpacing.paddingCard),
-              decoration: BoxDecoration(
-                color: Theme.of(context).cardTheme.color,
-                borderRadius: BorderRadius.circular(AppSpacing.radiusCard),
-                boxShadow: AppSpacing.cardShadow,
+      backgroundColor: AppColors.pageBg,
+      body: SafeArea(
+        bottom: false,
+        child: ListView(
+          padding: const EdgeInsets.only(bottom: 110),
+          children: [
+            // 标题栏
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 12, 18, 0),
+              child: Row(
+                children: [
+                  const Text(
+                    'Profile',
+                    style: TextStyle(
+                      fontSize: 25,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                  const Spacer(),
+                  CircleGhostButton(
+                    icon: Icons.search,
+                    onTap: () => _open(const SearchPage()),
+                  ),
+                  const SizedBox(width: 9),
+                  CircleGhostButton(
+                    icon: Icons.notifications_none,
+                    onTap: () => _open(const BadgesPage()),
+                  ),
+                  const SizedBox(width: 9),
+                  CircleGhostButton(
+                    icon: Icons.menu,
+                    onTap: () => _moreSheet(context),
+                  ),
+                ],
               ),
+            ),
+            const SizedBox(height: 18),
+            // 头像 + 名字 + 编辑
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 18),
               child: Row(
                 children: [
                   ClipOval(
                     child: avatarPath.isEmpty
                         ? Container(
-                            width: 56,
-                            height: 56,
-                            color: Theme.of(context).colorScheme.primaryContainer,
-                            child: Icon(
-                              Icons.person,
-                              color: Theme.of(context).colorScheme.primary,
-                            ),
+                            width: 68,
+                            height: 68,
+                            color: AppColors.primaryLight,
+                            child: const Icon(Icons.person,
+                                color: AppColors.primary, size: 30),
                           )
-                        : AppImage(
-                            path: avatarPath,
-                            width: 56,
-                            height: 56,
-                          ),
+                        : AppImage(path: avatarPath, width: 68, height: 68),
                   ),
-                  const SizedBox(width: AppSpacing.gapSmall),
+                  const SizedBox(width: 14),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -114,157 +149,279 @@ class _ProfilePageState extends State<ProfilePage> {
                             Flexible(
                               child: Text(
                                 nickname,
-                                style: AppTextStyles.titleCardStyle(context),
+                                maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 2,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Theme.of(context).colorScheme.primaryContainer,
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Text(
-                                'Lv.${user.level}',
-                                style: TextStyle(
-                                  fontSize: 10.5,
-                                  color: Theme.of(context).colorScheme.primary,
+                                style: const TextStyle(
+                                  fontSize: 19,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.textPrimary,
                                 ),
                               ),
                             ),
+                            const SizedBox(width: 5),
+                            const Icon(Icons.verified,
+                                size: 15, color: Color(0xFF4C9AFF)),
                           ],
                         ),
-                        const SizedBox(height: 4),
+                        const SizedBox(height: 3),
                         Text(
-                          bio,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTextStyles.captionStyle(context),
-                        ),
-                        if (account != null) ...[
-                          const SizedBox(height: 2),
-                          Text(
-                            account.email,
-                            style: AppTextStyles.captionStyle(context),
+                          '@${(account?.email ?? remote?.email ?? 'swiftie').split('@').first}',
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            color: AppColors.textHint,
                           ),
-                        ],
+                        ),
                       ],
                     ),
                   ),
-                  if (account != null)
-                    Icon(
-                      Icons.edit_outlined,
-                      size: 18,
-                      color: Theme.of(context).colorScheme.outline,
-                    ),
+                  CircleGhostButton(
+                    icon: Icons.edit_outlined,
+                    onTap: (account == null && remote == null) ? null : _editProfile,
+                  ),
                 ],
               ),
             ),
-          ),
-          const SizedBox(height: AppSpacing.gapSmall),
-          // 三项数据
-          Row(
-            children: [
-              _StatTile(
-                value: '${user.points}',
-                label: '积分',
-                onTap: () => _open(const PointsPage()),
+            const SizedBox(height: 14),
+            // 信息行
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _InfoLine(icon: Icons.chat_bubble_outline, text: bio),
+                  const SizedBox(height: 8),
+                  _InfoLine(
+                    icon: Icons.camera_alt_outlined,
+                    text: 'Swiftie · 2006 – 2026',
+                  ),
+                ],
               ),
-              const SizedBox(width: AppSpacing.gapSmall),
-              _StatTile(
-                value: '${favorites.length}',
-                label: '收藏',
-                onTap: () => _open(const FavoritesPage()),
-              ),
-              const SizedBox(width: AppSpacing.gapSmall),
-              _StatTile(
-                value: '${user.totalViews}',
-                label: '浏览',
-                onTap: () => _open(const StatsPage()),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.gapCard),
-          // 功能入口列表
-          Container(
-            decoration: BoxDecoration(
-              color: Theme.of(context).cardTheme.color,
-              borderRadius: BorderRadius.circular(AppSpacing.radiusCard),
-              boxShadow: AppSpacing.cardShadow,
             ),
-            child: Column(
-              children: [
-                _ProfileEntry(
-                  icon: Icons.person_outline,
-                  title: '编辑个人资料',
-                  onTap: (account == null && remote == null) ? null : _editProfile,
+            const SizedBox(height: 16),
+            // 数据条
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: SoftCard(
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                radius: 18,
+                child: Row(
+                  children: [
+                    _StatCell(
+                      value: '${myPosts.length + myVideos.length}',
+                      label: 'Total Post',
+                      onTap: () {},
+                    ),
+                    _divider(),
+                    _StatCell(
+                      value: '${provider.follow.followers.length}',
+                      label: 'Followers',
+                      onTap: () {},
+                    ),
+                    _divider(),
+                    _StatCell(
+                      value: '${provider.follow.follows.length}',
+                      label: 'Following',
+                      onTap: () {},
+                    ),
+                  ],
                 ),
-                _ProfileEntry(
-                  icon: Icons.bolt_outlined,
-                  title: '积分中心（${user.points} 分 · Lv.${user.level}）',
-                  onTap: () => _open(const PointsPage()),
-                ),
-                _ProfileEntry(
-                  icon: Icons.emoji_events_outlined,
-                  title: '成就徽章墙',
-                  onTap: () => _open(const BadgesPage()),
-                ),
-                _ProfileEntry(
-                  icon: Icons.bar_chart,
-                  title: '流量数据（累计 ${user.totalViews} 次浏览）',
-                  onTap: () => _open(const StatsPage()),
-                ),
-                _ProfileEntry(
-                  icon: Icons.bookmark_outline,
-                  title: '我的收藏（${favorites.length}）',
-                  onTap: () => _open(const FavoritesPage()),
-                ),
-                _ProfileEntry(
-                  icon: Icons.history,
-                  title: '浏览历史（${records.historyRecords.length}）',
-                  onTap: () => _open(const HistoryPage()),
-                ),
-                _ProfileEntry(
-                  icon: Icons.headphones_outlined,
-                  title: '听歌记录（${records.listenRecords.length}）',
-                  onTap: () => _open(const ListenRecordsPage()),
-                ),
-                _ProfileEntry(
-                  icon: Icons.card_giftcard_outlined,
-                  title: '心愿单周边（${records.wishlist.length}）',
-                  onTap: () => _open(const WishlistPage()),
-                ),
-                _ProfileEntry(
-                  icon: Icons.logout,
-                  title: '退出登录',
-                  danger: true,
-                  onTap: () async {
-                    await auth.logout();
-                    if (!context.mounted) return;
-                    Navigator.of(context).pushReplacement(
-                      MaterialPageRoute(builder: (_) => const AuthPage()),
+              ),
+            ),
+            const SizedBox(height: 16),
+            // 媒体格子
+            if (myMedia.isNotEmpty) ...[
+              SizedBox(
+                height: 108,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  itemCount: myMedia.length,
+                  separatorBuilder: (_, __) => const SizedBox(width: 10),
+                  itemBuilder: (_, i) {
+                    final m = myMedia[i];
+                    if (m is Post) {
+                      return GestureDetector(
+                        onTap: () => _open(PostDetailPage(post: m)),
+                        child: _MediaTile(
+                          image: m.images.isNotEmpty ? m.images.first : null,
+                          label: m.tag ?? 'Post',
+                        ),
+                      );
+                    }
+                    final v = m as VideoItem;
+                    return GestureDetector(
+                      onTap: () => _open(VideoFeedPage(
+                        videos: provider.videos.items,
+                        initialIndex: provider.videos.items.indexOf(v),
+                      )),
+                      child: _MediaTile(image: v.coverAsset, label: v.type.label),
                     );
                   },
                 ),
-              ],
+              ),
+              const SizedBox(height: 18),
+            ],
+            // 功能入口
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: SoftCard(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                radius: 18,
+                child: Column(
+                  children: [
+                    _Entry(
+                      icon: Icons.bolt_outlined,
+                      title: '积分中心',
+                      trailing: '${user.points} 分 · Lv.${user.level}',
+                      onTap: () => _open(const PointsPage()),
+                    ),
+                    _Entry(
+                      icon: Icons.emoji_events_outlined,
+                      title: '成就徽章墙',
+                      onTap: () => _open(const BadgesPage()),
+                    ),
+                    _Entry(
+                      icon: Icons.bar_chart,
+                      title: '流量数据',
+                      trailing: '${user.totalViews} 次浏览',
+                      onTap: () => _open(const StatsPage()),
+                    ),
+                    _Entry(
+                      icon: Icons.bookmark_outline,
+                      title: '我的收藏',
+                      trailing: '${favorites.length}',
+                      onTap: () => _open(const FavoritesPage()),
+                    ),
+                    _Entry(
+                      icon: Icons.history,
+                      title: '浏览历史',
+                      trailing: '${records.historyRecords.length}',
+                      onTap: () => _open(const HistoryPage()),
+                    ),
+                    _Entry(
+                      icon: Icons.headphones_outlined,
+                      title: '听歌记录',
+                      trailing: '${records.listenRecords.length}',
+                      onTap: () => _open(const ListenRecordsPage()),
+                    ),
+                    _Entry(
+                      icon: Icons.card_giftcard_outlined,
+                      title: '心愿单周边',
+                      trailing: '${records.wishlist.length}',
+                      onTap: () => _open(const WishlistPage()),
+                    ),
+                    _Entry(
+                      icon: Icons.logout,
+                      title: '退出登录',
+                      danger: true,
+                      onTap: () async {
+                        await auth.logout();
+                        if (!context.mounted) return;
+                        Navigator.of(context).pushReplacement(
+                          MaterialPageRoute(builder: (_) => const AuthPage()),
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _divider() => Container(
+        width: 1,
+        height: 26,
+        color: const Color(0x14000000),
+      );
+
+  void _moreSheet(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (_) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(height: 10),
+            Container(
+              width: 38,
+              height: 4,
+              decoration: BoxDecoration(
+                color: const Color(0xFFE6DADA),
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            const SizedBox(height: 14),
+            _Entry(
+              icon: Icons.history,
+              title: '浏览历史',
+              onTap: () {
+                Navigator.pop(context);
+                _open(const HistoryPage());
+              },
+            ),
+            _Entry(
+              icon: Icons.headphones_outlined,
+              title: '听歌记录',
+              onTap: () {
+                Navigator.pop(context);
+                _open(const ListenRecordsPage());
+              },
+            ),
+            _Entry(
+              icon: Icons.card_giftcard_outlined,
+              title: '心愿单周边',
+              onTap: () {
+                Navigator.pop(context);
+                _open(const WishlistPage());
+              },
+            ),
+            const SizedBox(height: 10),
+          ],
+        ),
       ),
     );
   }
 }
 
-class _StatTile extends StatelessWidget {
+class _InfoLine extends StatelessWidget {
+  final IconData icon;
+  final String text;
+
+  const _InfoLine({required this.icon, required this.text});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Icon(icon, size: 16, color: AppColors.primarySoft),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            text,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _StatCell extends StatelessWidget {
   final String value;
   final String label;
   final VoidCallback onTap;
 
-  const _StatTile({
+  const _StatCell({
     required this.value,
     required this.label,
     required this.onTap,
@@ -273,64 +430,126 @@ class _StatTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Expanded(
-      child: InkWell(
-        borderRadius: BorderRadius.circular(AppSpacing.radiusCard),
+      child: GestureDetector(
         onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 14),
-          decoration: BoxDecoration(
-            color: Theme.of(context).cardTheme.color,
-            borderRadius: BorderRadius.circular(AppSpacing.radiusCard),
-            boxShadow: AppSpacing.cardShadow,
-          ),
-          child: Column(
-            children: [
-              Text(
-                value,
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w700,
-                  color: Theme.of(context).colorScheme.primary,
-                ),
+        behavior: HitTestBehavior.opaque,
+        child: Column(
+          children: [
+            Text(
+              value,
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textPrimary,
               ),
-              const SizedBox(height: 2),
-              Text(label, style: AppTextStyles.captionStyle(context)),
-            ],
-          ),
+            ),
+            const SizedBox(height: 3),
+            Text(
+              label,
+              style: const TextStyle(fontSize: 11.5, color: AppColors.textHint),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-class _ProfileEntry extends StatelessWidget {
+class _MediaTile extends StatelessWidget {
+  final String? image;
+  final String label;
+
+  const _MediaTile({required this.image, required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(14),
+      child: SizedBox(
+        width: 86,
+        height: 108,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (image == null || image!.isEmpty)
+              Container(color: AppColors.primaryLight)
+            else
+              AppImage(path: image),
+            const DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Colors.transparent, Color(0x99000000)],
+                  stops: [0.5, 1],
+                ),
+              ),
+            ),
+            Positioned(
+              left: 8,
+              right: 8,
+              bottom: 7,
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Entry extends StatelessWidget {
   final IconData icon;
   final String title;
+  final String? trailing;
   final VoidCallback? onTap;
   final bool danger;
 
-  const _ProfileEntry({
+  const _Entry({
     required this.icon,
     required this.title,
+    this.trailing,
     this.onTap,
     this.danger = false,
   });
 
   @override
   Widget build(BuildContext context) {
-    final color = danger
-        ? Theme.of(context).colorScheme.error
-        : Theme.of(context).colorScheme.outline;
-    return ListTile(
-      leading: Icon(icon, color: color),
-      title: Text(
-        title,
-        style: AppTextStyles.bodyStyle(context).copyWith(
-          color: danger ? color : null,
+    final color = danger ? const Color(0xFFD9534F) : AppColors.textSecondary;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+        child: Row(
+          children: [
+            Icon(icon, size: 19, color: danger ? color : AppColors.primarySoft),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                title,
+                style: TextStyle(fontSize: 14, color: color),
+              ),
+            ),
+            if (trailing != null)
+              Text(
+                trailing!,
+                style: const TextStyle(fontSize: 12, color: AppColors.textHint),
+              ),
+            const SizedBox(width: 4),
+            Icon(Icons.chevron_right, size: 18, color: AppColors.textHint),
+          ],
         ),
       ),
-      trailing: Icon(Icons.chevron_right, color: color),
-      onTap: onTap,
     );
   }
 }

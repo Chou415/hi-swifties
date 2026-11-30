@@ -15,7 +15,7 @@ class AppColors {
   static const Color gold = Color(0xFFD4A373); // 二十周年徽章 / 限量标签
 
   // —— 背景与卡片 ——
-  static const Color pageBg = Color(0xFFFFF7F2); // 暖奶白页面底色
+  static const Color pageBg = Color(0xFFFDF6F7); // 暖奶白页面底色
   static const Color cardBg = Color(0xFFFFFFFF); // 卡片纯白
   static const Color cardShadow = Color(0x1AF2C2C7); // 浅粉阴影（低透明度）
 

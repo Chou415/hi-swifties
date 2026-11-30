@@ -15,11 +15,14 @@ import 'data/user_store.dart';
 import 'data/video_store.dart';
 import 'pages/auth_page.dart';
 import 'pages/community_page.dart';
+import 'pages/compose_post_page.dart';
 import 'pages/follow_page.dart';
 import 'pages/home_page.dart';
 import 'pages/news_page.dart';
 import 'pages/profile_page.dart';
 import 'pages/splash_page.dart';
+import 'pages/video_edit_page.dart';
+import 'theme/app_colors.dart';
 import 'theme/app_theme.dart';
 
 /// Hi, Swifties —— Taylor Swift 粉丝站 Flutter App 入口
@@ -470,40 +473,244 @@ class _MainScaffoldState extends State<MainScaffold> {
     HomePage(),
     CommunityPage(),
     FollowPage(),
-    NewsPage(),
     ProfilePage(),
   ];
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      extendBody: true,
       body: IndexedStack(index: _index, children: _pages),
-      bottomNavigationBar: BottomNavigationBar(
-        currentIndex: _index,
-        type: BottomNavigationBarType.fixed,
-        onTap: (i) => setState(() => _index = i),
-        items: const [
-          BottomNavigationBarItem(
-            icon: Icon(Icons.album_outlined),
-            label: '首页',
+      bottomNavigationBar: _SoftBottomBar(
+        index: _index,
+        onSelect: (i) => setState(() => _index = i),
+        onCompose: _compose,
+      ),
+    );
+  }
+
+  void _compose() {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetCtx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                '发布',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: _ComposeTile(
+                      icon: Icons.edit_note,
+                      title: '发图文',
+                      subtitle: '配图 + 话题',
+                      onTap: () {
+                        Navigator.pop(sheetCtx);
+                        Navigator.of(context).push(MaterialPageRoute(
+                          builder: (_) => const ComposePostPage(),
+                        ));
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _ComposeTile(
+                      icon: Icons.movie_creation_outlined,
+                      title: '发视频',
+                      subtitle: '相册选片 + 水印',
+                      onTap: () {
+                        Navigator.pop(sheetCtx);
+                        Navigator.of(context).push(MaterialPageRoute(
+                          builder: (_) => const VideoEditPage(),
+                        ));
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.chat_bubble_outline),
-            label: '社区',
+        ),
+      ),
+    );
+  }
+}
+
+/// 悬浮圆角导航条：四个入口 + 中央渐变发布键
+class _SoftBottomBar extends StatelessWidget {
+  final int index;
+  final ValueChanged<int> onSelect;
+  final VoidCallback onCompose;
+
+  const _SoftBottomBar({
+    required this.index,
+    required this.onSelect,
+    required this.onCompose,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+      child: Container(
+        height: 62,
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(24),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x1FDD8A90),
+              blurRadius: 18,
+              offset: Offset(0, 8),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            _NavItem(
+              icon: Icons.home_rounded,
+              active: index == 0,
+              onTap: () => onSelect(0),
+            ),
+            _NavItem(
+              icon: Icons.play_circle_fill_rounded,
+              active: index == 1,
+              onTap: () => onSelect(1),
+            ),
+            Expanded(
+              child: Center(
+                child: GestureDetector(
+                  onTap: onCompose,
+                  child: Container(
+                    width: 58,
+                    height: 42,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(21),
+                      gradient: const LinearGradient(
+                        colors: [
+                          Color(0xFFF2635F),
+                          Color(0xFFFF8A6A),
+                          Color(0xFFF58FB0),
+                        ],
+                      ),
+                      boxShadow: const [
+                        BoxShadow(
+                          color: Color(0x40F2635F),
+                          blurRadius: 14,
+                          offset: Offset(0, 5),
+                        ),
+                      ],
+                    ),
+                    child: const Icon(Icons.add_rounded,
+                        color: Colors.white, size: 26),
+                  ),
+                ),
+              ),
+            ),
+            _NavItem(
+              icon: Icons.favorite_rounded,
+              active: index == 2,
+              onTap: () => onSelect(2),
+            ),
+            _NavItem(
+              icon: Icons.person_rounded,
+              active: index == 3,
+              onTap: () => onSelect(3),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _NavItem extends StatelessWidget {
+  final IconData icon;
+  final bool active;
+  final VoidCallback onTap;
+
+  const _NavItem({
+    required this.icon,
+    required this.active,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: GestureDetector(
+        onTap: onTap,
+        behavior: HitTestBehavior.opaque,
+        child: Center(
+          child: Icon(
+            icon,
+            size: 25,
+            color: active ? const Color(0xFFF2635F) : const Color(0xFFC9B4BC),
           ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.favorite_border),
-            label: '关注',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.article_outlined),
-            label: '资讯',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.person_outline),
-            label: '我的',
-          ),
-        ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ComposeTile extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  const _ComposeTile({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
+        decoration: BoxDecoration(
+          color: const Color(0xFFFFF4F4),
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, size: 22, color: const Color(0xFFF2635F)),
+            const SizedBox(height: 8),
+            Text(
+              title,
+              style: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              subtitle,
+              style: const TextStyle(fontSize: 11, color: AppColors.textHint),
+            ),
+          ],
+        ),
       ),
     );
   }

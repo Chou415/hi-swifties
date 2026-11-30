@@ -31,6 +31,17 @@ class NativeBridge {
     }
   }
 
+
+  /// 从系统相册选择一个视频，返回本地路径；取消返回 null。
+  static Future<String?> pickVideo() async {
+    try {
+      final file = await ImagePicker().pickVideo(source: ImageSource.gallery);
+      return file?.path;
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// 用系统浏览器 / 目标 App 打开链接。
   static Future<bool> openUrl(String url) async {
     var channelOk = false;

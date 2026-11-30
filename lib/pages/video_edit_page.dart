@@ -36,6 +36,7 @@ class _VideoEditPageState extends State<VideoEditPage> {
 
   VideoType _type = VideoType.live;
   String? _coverPath;
+  String? _videoPath; // 相册选中的视频本地路径
   bool _busy = false;
 
   String _ratio = '9:16';
@@ -69,6 +70,16 @@ class _VideoEditPageState extends State<VideoEditPage> {
     final path = await NativeBridge.pickImage();
     if (path == null || !mounted) return;
     setState(() => _coverPath = path);
+  }
+
+  Future<void> _pickVideo() async {
+    final path = await NativeBridge.pickVideo();
+    if (path == null || !mounted) return;
+    setState(() {
+      _videoPath = path;
+      _urlController.text = path;
+    });
+    _toast(_coverPath == null ? '已选视频，再挑一张封面就能发布' : '已选视频');
   }
 
   void _toast(String msg) {
@@ -128,7 +139,9 @@ class _VideoEditPageState extends State<VideoEditPage> {
         title: _titleController.text,
         type: _type,
         description: _descController.text,
-        url: _urlController.text,
+        url: (_videoPath != null && _videoPath!.isNotEmpty)
+            ? _videoPath!
+            : _urlController.text,
         coverAsset: cover ?? '',
         duration: _durationController.text,
         authorId: provider.auth.currentAccount?.email ?? '',
@@ -317,9 +330,51 @@ class _VideoEditPageState extends State<VideoEditPage> {
               ),
             ),
             const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _pickCover,
+                    icon: const Icon(Icons.image_outlined, size: 17),
+                    label: const Text('选封面图'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: const Color(0xFFE5636E),
+                      side: const BorderSide(color: Color(0x33E5636E)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _pickVideo,
+                    icon: Icon(
+                      _videoPath == null
+                          ? Icons.video_library_outlined
+                          : Icons.check_circle_outline,
+                      size: 17,
+                    ),
+                    label: Text(_videoPath == null ? '从相册选视频' : '已选视频'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: const Color(0xFFE5636E),
+                      side: const BorderSide(color: Color(0x33E5636E)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
             Center(
               child: Text(
-                '点画面换封面 · 以下设置会在播放页生效',
+                _videoPath == null
+                    ? '也可以只填外链，点画面换封面'
+                    : '视频来自相册 · 封面可另选，水印与字幕会叠在画面预览上',
+                textAlign: TextAlign.center,
                 style: AppTextStyles.captionStyle(context),
               ),
             ),

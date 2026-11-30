@@ -1,0 +1,345 @@
+import 'package:flutter/material.dart';
+
+import '../theme/app_colors.dart';
+import '../theme/app_spacing.dart';
+
+/// 圆形浅底按钮：顶部标题栏右侧那一排
+class CircleGhostButton extends StatelessWidget {
+  final IconData icon;
+  final VoidCallback? onTap;
+  final Widget? child;
+  final double size;
+
+  const CircleGhostButton({
+    super.key,
+    this.icon = Icons.more_horiz,
+    this.onTap,
+    this.child,
+    this.size = 38,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          color: Colors.white,
+          shape: BoxShape.circle,
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0x1AC76B72),
+              blurRadius: 10,
+              offset: const Offset(0, 3),
+            ),
+          ],
+        ),
+        child: Center(
+          child: child ??
+              Icon(icon, size: size * 0.46, color: AppColors.textSecondary),
+        ),
+      ),
+    );
+  }
+}
+
+/// 白底圆角卡片
+class SoftCard extends StatelessWidget {
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+  final double radius;
+  final Color? color;
+
+  const SoftCard({
+    super.key,
+    required this.child,
+    this.padding = const EdgeInsets.all(AppSpacing.paddingCard),
+    this.radius = AppSpacing.radiusCard,
+    this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: padding,
+      decoration: BoxDecoration(
+        color: color ?? Colors.white,
+        borderRadius: BorderRadius.circular(radius),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0x14D98A90),
+            blurRadius: 14,
+            offset: const Offset(0, 5),
+          ),
+        ],
+      ),
+      child: child,
+    );
+  }
+}
+
+/// 分段胶囊：For you / Following / Clips
+class SegmentedPill extends StatelessWidget {
+  final List<String> labels;
+  final int index;
+  final ValueChanged<int> onChanged;
+
+  const SegmentedPill({
+    super.key,
+    required this.labels,
+    required this.index,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF7E6E6),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        children: List.generate(labels.length, (i) {
+          final active = i == index;
+          return Expanded(
+            child: GestureDetector(
+              onTap: () => onChanged(i),
+              behavior: HitTestBehavior.opaque,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOutCubic,
+                height: 38,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(999),
+                  gradient: active
+                      ? const LinearGradient(
+                          colors: [
+                            Color(0xFFF2635F),
+                            Color(0xFFFF8A6A),
+                            Color(0xFFF07BA8),
+                          ],
+                        )
+                      : null,
+                ),
+                child: Center(
+                  child: Text(
+                    labels[i],
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                      color: active ? Colors.white : AppColors.textSecondary,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+        }),
+      ),
+    );
+  }
+}
+
+/// 渐变胶囊按钮：Follow / 发布
+class GradientPillButton extends StatelessWidget {
+  final String label;
+  final IconData? icon;
+  final VoidCallback? onTap;
+  final EdgeInsetsGeometry padding;
+
+  const GradientPillButton({
+    super.key,
+    required this.label,
+    this.icon,
+    this.onTap,
+    this.padding = const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: padding,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(999),
+          gradient: const LinearGradient(
+            colors: [Color(0xFFF2635F), Color(0xFFFF8A6A), Color(0xFFF58FB0)],
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0x33F2635F),
+              blurRadius: 12,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (icon != null) ...[
+              Icon(icon, size: 15, color: Colors.white),
+              const SizedBox(width: 5),
+            ],
+            Text(
+              label,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 顶部 Story 圆形头像：渐变外环 + 底部标签
+class StoryBubble extends StatelessWidget {
+  final String label;
+  final String imagePath;
+  final bool live;
+  final VoidCallback? onTap;
+
+  const StoryBubble({
+    super.key,
+    required this.label,
+    required this.imagePath,
+    this.live = false,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: SizedBox(
+        width: 68,
+        child: Column(
+          children: [
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Container(
+                  width: 58,
+                  height: 58,
+                  padding: const EdgeInsets.all(2.2),
+                  decoration: const BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        Color(0xFFF2635F),
+                        Color(0xFFFFB07A),
+                        Color(0xFFCE7BD8),
+                      ],
+                    ),
+                  ),
+                  child: ClipOval(
+                    child: _avatar(),
+                  ),
+                ),
+                if (live)
+                  Positioned(
+                    top: -6,
+                    left: 0,
+                    right: 0,
+                    child: Center(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 1.5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF2635F),
+                          borderRadius: BorderRadius.circular(7),
+                          border: Border.all(color: Colors.white, width: 1.2),
+                        ),
+                        child: const Text(
+                          'LIVE',
+                          style: TextStyle(
+                            fontSize: 7.5,
+                            height: 1.2,
+                            color: Colors.white,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 11.5,
+                color: AppColors.textSecondary,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _avatar() {
+    if (imagePath.startsWith('http') || imagePath.startsWith('/')) {
+      return Image.network(
+        imagePath,
+        fit: BoxFit.cover,
+        width: 54,
+        height: 54,
+        errorBuilder: (_, __, ___) => _fallback(),
+      );
+    }
+    return Image.asset(
+      imagePath,
+      fit: BoxFit.cover,
+      width: 54,
+      height: 54,
+      errorBuilder: (_, __, ___) => _fallback(),
+    );
+  }
+
+  Widget _fallback() => Container(
+        color: AppColors.primaryLight,
+        child: const Icon(Icons.person, size: 24, color: AppColors.primary),
+      );
+}
+
+/// 顶部手写体标题（Caveat 字体）
+class HandwrittenTitle extends StatelessWidget {
+  final String text;
+  final double size;
+
+  const HandwrittenTitle(this.text, {super.key, this.size = 30});
+
+  @override
+  Widget build(BuildContext context) {
+    return ShaderMask(
+      shaderCallback: (rect) => const LinearGradient(
+        colors: [Color(0xFFE85A6B), Color(0xFFD066B8)],
+      ).createShader(rect),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontFamily: 'Handwritten',
+          fontSize: size,
+          height: 1.1,
+          color: Colors.white,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+  }
+}

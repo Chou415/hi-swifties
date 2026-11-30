@@ -6,7 +6,7 @@ class AppSpacing {
   AppSpacing._();
 
   // 圆角
-  static const double radiusCard = 16; // 卡片圆角
+  static const double radiusCard = 20; // 卡片圆角
   static const double radiusImage = 12; // 封面 / 图片圆角
   static const double radiusButton = 28; // 按钮全圆角
 

@@ -1,17 +1,23 @@
 import 'package:flutter/material.dart';
 
 import '../data/album_data.dart';
-import '../data/user_album_store.dart';
 import '../main.dart';
 import '../models/album.dart';
+import '../models/post.dart';
+import '../models/video_item.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../widgets/app_image.dart';
+import '../widgets/ui_kit.dart';
 import 'album_detail_page.dart';
-import 'compose_album_page.dart';
+import 'album_museum_page.dart';
+import 'compose_post_page.dart';
+import 'news_page.dart';
+import 'post_detail_page.dart';
 import 'search_page.dart';
+import 'video_feed_page.dart';
 
-/// 首页 · 专辑时间轴（含用户投稿的专辑数据）
+/// 首页 · 社交动态流：手写标题 + Story 环 + 三档切换 + 图文/视频混排
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
 
@@ -20,210 +26,579 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
-  Future<void> _openCompose() async {
-    await Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const ComposeAlbumPage()),
-    );
-    if (mounted) setState(() {});
+  int _tab = 0;
+
+  void _push(Widget page) {
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
+  }
+
+  Album? _album(String title) {
+    for (final a in AlbumData.albums) {
+      if (a.title.toLowerCase() == title.toLowerCase()) return a;
+    }
+    return null;
   }
 
   @override
   Widget build(BuildContext context) {
     final provider = ListenableProvider.of(context);
-    final userAlbums = (provider.userAlbums as UserAlbumStore).albums;
-    final albums = AlbumData.byYear;
+    final posts = provider.posts.posts;
+    final videos = provider.videos.items;
+    final followed = provider.follow.followedIds;
+    final user = provider.user;
+
+    // 三个 tab 各自的数据
+    List<Object> feed;
+    if (_tab == 1) {
+      final fp = posts.where((p) => followed.contains(p.authorId)).toList();
+      final fv = videos.where((v) => followed.contains(v.authorId)).toList();
+      feed = _interleave(fp, fv);
+    } else if (_tab == 2) {
+      feed = videos;
+    } else {
+      feed = _interleave(posts, videos);
+    }
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('专辑博物馆'),
-        actions: [
-          IconButton(
-            tooltip: '全局搜索',
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const SearchPage()),
+      backgroundColor: AppColors.pageBg,
+      body: SafeArea(
+        bottom: false,
+        child: ListView(
+          padding: const EdgeInsets.only(bottom: 110),
+          children: [
+            _header(context, user.avatarPath),
+            const SizedBox(height: 14),
+            _stories(),
+            const SizedBox(height: 16),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: SegmentedPill(
+                labels: const ['For you', 'Following', 'Clips'],
+                index: _tab,
+                onChanged: (i) => setState(() => _tab = i),
+              ),
             ),
-            icon: const Icon(Icons.search),
+            const SizedBox(height: 14),
+            if (feed.isEmpty)
+              _emptyHint()
+            else
+              for (final item in feed)
+                if (item is Post)
+                  _FeedPostCard(
+                    post: item,
+                    followed: followed.contains(item.authorId),
+                    onFollow: () {
+                      provider.follow.toggle(
+                        authorId: item.authorId,
+                        authorName: item.authorName,
+                      );
+                    },
+                  )
+                else if (item is VideoItem)
+                  _FeedVideoCard(
+                    video: item,
+                    onTap: () => _push(VideoFeedPage(
+                      videos: videos,
+                      initialIndex: videos.indexOf(item),
+                    )),
+                  ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 图文与视频交替：每 2 条帖子插 1 条视频
+  List<Object> _interleave(List<Post> p, List<VideoItem> v) {
+    final out = <Object>[];
+    var vi = 0;
+    for (var i = 0; i < p.length; i++) {
+      out.add(p[i]);
+      if ((i + 1) % 2 == 0 && vi < v.length) out.add(v[vi++]);
+    }
+    while (vi < v.length) out.add(v[vi++]);
+    return out;
+  }
+
+  Widget _header(BuildContext context, String avatar) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 12, 18, 0),
+      child: Row(
+        children: [
+          const HandwrittenTitle('Hi, Swifties', size: 31),
+          const Spacer(),
+          CircleGhostButton(
+            icon: Icons.search,
+            onTap: () => _push(const SearchPage()),
+          ),
+          const SizedBox(width: 9),
+          CircleGhostButton(
+            icon: Icons.notifications_none,
+            onTap: () => _push(const NewsPage()),
+          ),
+          const SizedBox(width: 9),
+          CircleGhostButton(
+            child: ClipOval(
+              child: avatar.isEmpty
+                  ? const Icon(Icons.person, size: 19, color: AppColors.primary)
+                  : AppImage(path: avatar, width: 38, height: 38),
+            ),
           ),
         ],
       ),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.paddingPage,
-            vertical: AppSpacing.gapMedium,
+    );
+  }
+
+  Widget _stories() {
+    final items = <Widget>[
+      StoryBubble(
+        label: 'Your story',
+        imagePath: 'assets/banners/eras_collage.jpg',
+        onTap: () => _push(const ComposePostPage()),
+      ),
+    ];
+    for (final name in const ['Eras', 'Lover', '1989', 'Folklore', 'Midnights']) {
+      final album = _album(name);
+      items.add(StoryBubble(
+        label: name,
+        imagePath: album?.coverAsset ?? 'assets/banners/eras_collage.jpg',
+        live: name == 'Eras',
+        onTap: album == null ? null : () => _push(AlbumDetailPage(album: album)),
+      ));
+    }
+    items.add(StoryBubble(
+      label: '博物馆',
+      imagePath: 'assets/banners/eras_collage.jpg',
+      onTap: () => _push(const AlbumMuseumPage()),
+    ));
+
+    return SizedBox(
+      height: 96,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        itemCount: items.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 10),
+        itemBuilder: (_, i) => items[i],
+      ),
+    );
+  }
+
+  Widget _emptyHint() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 40, 16, 40),
+      child: Column(
+        children: [
+          Icon(Icons.auto_awesome, size: 34, color: AppColors.primarySoft),
+          const SizedBox(height: 10),
+          Text(
+            _tab == 1 ? '还没关注谁，去社区逛逛' : '这里还没有内容，发第一条吧',
+            style: AppTextStyles.captionStyle(context),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 图文帖卡片
+class _FeedPostCard extends StatelessWidget {
+  final Post post;
+  final bool followed;
+  final VoidCallback onFollow;
+
+  const _FeedPostCard({
+    required this.post,
+    required this.followed,
+    required this.onFollow,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final provider = ListenableProvider.of(context);
+    final liked = provider.posts.isLiked(post.id);
+    final bookmarked = provider.posts.isBookmarked(post.id);
+
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 8),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x14D98A90),
+            blurRadius: 14,
+            offset: Offset(0, 5),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              ClipOval(
+                child: AppImage(
+                  path: post.authorAvatar,
+                  width: 38,
+                  height: 38,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            post.authorName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                        ),
+                        if (followed) ...[
+                          const SizedBox(width: 4),
+                          const Icon(Icons.verified,
+                              size: 13, color: Color(0xFF4C9AFF)),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      post.time,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: AppColors.textHint,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (!followed)
+                GradientPillButton(label: 'Follow', onTap: onFollow)
+              else
+                const Icon(Icons.more_horiz, color: AppColors.textHint),
+            ],
+          ),
+          const SizedBox(height: 10),
+          GestureDetector(
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => PostDetailPage(post: post)),
+            ),
+            child: Text(
+              post.content,
+              style: const TextStyle(
+                fontSize: 14,
+                height: 1.55,
+                color: AppColors.textPrimary,
+              ),
+            ),
+          ),
+          if (post.tag != null && post.tag!.trim().isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              '#${post.tag!.replaceAll('#', '').trim()}',
+              style: const TextStyle(
+                fontSize: 13,
+                color: Color(0xFFE5636E),
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
+          if (post.images.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            _PhotoGrid(images: post.images),
+          ],
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              _ActButton(
+                icon: liked ? Icons.favorite : Icons.favorite_border,
+                color: liked ? const Color(0xFFF2635F) : AppColors.textSecondary,
+                label: '${post.likes} Likes',
+                onTap: () {
+                  provider.posts.toggleLike(post.id);
+                },
+              ),
+              const SizedBox(width: 14),
+              _ActButton(
+                icon: Icons.chat_bubble_outline,
+                label: '${post.comments} Comments',
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => PostDetailPage(post: post)),
+                ),
+              ),
+              const Spacer(),
+              _ActButton(
+                icon: bookmarked ? Icons.bookmark : Icons.bookmark_border,
+                label: '',
+                color: bookmarked ? AppColors.accentPurple : AppColors.textSecondary,
+                onTap: () {
+                  provider.posts.toggleBookmark(post.id);
+                },
+              ),
+              const SizedBox(width: 10),
+              _ActButton(
+                icon: Icons.ios_share,
+                label: '',
+                onTap: () {},
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 配图：1 张通栏、2 张并排、3 张左大右小、更多则网格
+class _PhotoGrid extends StatelessWidget {
+  final List<String> images;
+
+  const _PhotoGrid({required this.images});
+
+  Widget _pic(String path, {double radius = 14}) => ClipRRect(
+        borderRadius: BorderRadius.circular(radius),
+        child: AppImage(path: path, fit: BoxFit.cover),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    if (images.length == 1) {
+      return AspectRatio(aspectRatio: 4 / 3, child: _pic(images.first));
+    }
+    if (images.length == 2) {
+      return SizedBox(
+        height: 168,
+        child: Row(
           children: [
-            // 顶部拼贴图
-            ClipRRect(
-              borderRadius: BorderRadius.circular(AppSpacing.radiusCard),
-              child: SizedBox(
-                height: 190,
+            Expanded(child: _pic(images[0])),
+            const SizedBox(width: 6),
+            Expanded(child: _pic(images[1])),
+          ],
+        ),
+      );
+    }
+    if (images.length == 3) {
+      return SizedBox(
+        height: 190,
+        child: Row(
+          children: [
+            Expanded(flex: 5, child: _pic(images[0])),
+            const SizedBox(width: 6),
+            Expanded(
+              flex: 4,
+              child: Column(
+                children: [
+                  Expanded(child: _pic(images[1])),
+                  const SizedBox(height: 6),
+                  Expanded(child: _pic(images[2])),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    return GridView.count(
+      crossAxisCount: 2,
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      mainAxisSpacing: 6,
+      crossAxisSpacing: 6,
+      children: images.take(4).map((e) => _pic(e)).toList(),
+    );
+  }
+}
+
+/// 视频卡：封面 + 播放键 + 标题与数据
+class _FeedVideoCard extends StatelessWidget {
+  final VideoItem video;
+  final VoidCallback onTap;
+
+  const _FeedVideoCard({required this.video, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final provider = ListenableProvider.of(context);
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x14D98A90),
+            blurRadius: 14,
+            offset: Offset(0, 5),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              ClipOval(
+                child: AppImage(path: video.authorAvatar, width: 34, height: 34),
+              ),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Text(
+                  video.authorName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ),
+              Text(
+                video.duration,
+                style: const TextStyle(fontSize: 11, color: AppColors.textHint),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          GestureDetector(
+            onTap: onTap,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: AspectRatio(
+                aspectRatio: 16 / 10,
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    const AppImage(
-                      path: 'assets/banners/eras_collage.jpg',
-                      fit: BoxFit.cover,
-                    ),
+                    AppImage(path: video.coverAsset),
                     const DecoratedBox(
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
                           begin: Alignment.topCenter,
                           end: Alignment.bottomCenter,
-                          colors: [Colors.transparent, Colors.black54],
-                          stops: [0.45, 1.0],
+                          colors: [Colors.transparent, Color(0x8A000000)],
+                          stops: [0.5, 1],
                         ),
                       ),
                     ),
+                    const Center(
+                      child: _PlayBadge(),
+                    ),
                     Positioned(
-                      left: AppSpacing.paddingCard,
-                      right: AppSpacing.paddingCard,
-                      bottom: AppSpacing.paddingCard,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: const [
-                          Text(
-                            'Hi, Swifties',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 26,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          SizedBox(height: 4),
-                          Text(
-                            '2006 – 2026 · 专辑博物馆',
-                            style: TextStyle(color: Colors.white70, fontSize: 13),
-                          ),
-                        ],
+                      left: 12,
+                      right: 12,
+                      bottom: 10,
+                      child: Text(
+                        video.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          height: 1.35,
+                        ),
                       ),
                     ),
                   ],
                 ),
               ),
             ),
-            const SizedBox(height: AppSpacing.gapCard),
-            // 板块标题 + 投稿入口
-            Row(
-              children: [
-                Text('专辑时间轴', style: AppTextStyles.titleCardStyle(context)),
-                const Spacer(),
-                TextButton.icon(
-                  onPressed: _openCompose,
-                  icon: const Icon(Icons.add, size: 16),
-                  label: const Text('投稿专辑'),
-                ),
-              ],
-            ),
-            // 用户投稿
-            if (userAlbums.isNotEmpty) ...[
-              for (final ua in userAlbums)
-                _AlbumTimelineCard(
-                  album: ua.toAlbum(),
-                  badge: '投稿',
-                  onLongPress: () async {
-                    final ok = await showDialog<bool>(
-                      context: context,
-                      builder: (_) => AlertDialog(
-                        title: const Text('删除这条投稿？'),
-                        content: Text('《${ua.title}》会从专辑列表里移除。'),
-                        actions: [
-                          TextButton(
-                            onPressed: () => Navigator.of(context).pop(false),
-                            child: const Text('取消'),
-                          ),
-                          TextButton(
-                            onPressed: () => Navigator.of(context).pop(true),
-                            child: const Text('删除'),
-                          ),
-                        ],
-                      ),
-                    );
-                    if (ok == true) {
-                      await provider.userAlbums.removeAlbum(ua.id);
-                      if (mounted) setState(() {});
-                    }
-                  },
-                ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              const Icon(Icons.play_circle_outline,
+                  size: 15, color: AppColors.textHint),
+              const SizedBox(width: 4),
+              Text(
+                video.playsText,
+                style: const TextStyle(fontSize: 11.5, color: AppColors.textHint),
+              ),
+              const SizedBox(width: 12),
+              Icon(
+                provider.videos.isLiked(video.id)
+                    ? Icons.favorite
+                    : Icons.favorite_border,
+                size: 15,
+                color: provider.videos.isLiked(video.id)
+                    ? const Color(0xFFF2635F)
+                    : AppColors.textHint,
+              ),
+              const SizedBox(width: 4),
+              Text(
+                '${provider.videos.likeCountOf(video)}',
+                style: const TextStyle(fontSize: 11.5, color: AppColors.textHint),
+              ),
             ],
-            for (final album in albums) _AlbumTimelineCard(album: album),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 }
 
-class _AlbumTimelineCard extends StatelessWidget {
-  final Album album;
-  final String? badge;
-  final VoidCallback? onLongPress;
+class _PlayBadge extends StatelessWidget {
+  const _PlayBadge();
 
-  const _AlbumTimelineCard({
-    required this.album,
-    this.badge,
-    this.onLongPress,
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 48,
+      height: 48,
+      decoration: const BoxDecoration(
+        color: Color(0xE6FFFFFF),
+        shape: BoxShape.circle,
+        boxShadow: [
+          BoxShadow(color: Color(0x33000000), blurRadius: 14, offset: Offset(0, 4)),
+        ],
+      ),
+      child: const Icon(Icons.play_arrow_rounded,
+          size: 28, color: Color(0xFFE5636E)),
+    );
+  }
+}
+
+class _ActButton extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback? onTap;
+  final Color color;
+
+  const _ActButton({
+    required this.icon,
+    required this.label,
+    this.onTap,
+    this.color = AppColors.textSecondary,
   });
 
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
-      onTap: () => Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => AlbumDetailPage(album: album)),
-      ),
-      onLongPress: onLongPress,
-      child: Container(
-        margin: const EdgeInsets.only(bottom: AppSpacing.gapCard),
-        decoration: BoxDecoration(
-          color: Theme.of(context).cardTheme.color,
-          borderRadius: BorderRadius.circular(AppSpacing.radiusCard),
-          boxShadow: AppSpacing.cardShadow,
-        ),
-        child: ListTile(
-          leading: AppImage(
-            path: album.coverAsset,
-            width: 52,
-            height: 52,
-            radius: AppSpacing.radiusImage,
-          ),
-          title: Row(
-            children: [
-              Flexible(
-                child: Text(
-                  album.title,
-                  style: AppTextStyles.titleCardStyle(context),
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              if (badge != null) ...[
-                const SizedBox(width: 6),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: AppColors.primary,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    badge!,
-                    style: TextStyle(
-                      fontSize: 10,
-                      color: Theme.of(context).colorScheme.onPrimary,
-                    ),
-                  ),
-                ),
-              ],
-            ],
-          ),
-          subtitle: Text(
-            '${album.year} · ${album.type.label}',
-            style: AppTextStyles.captionStyle(context),
-          ),
-          trailing: Icon(
-            Icons.chevron_right,
-            color: Theme.of(context).colorScheme.outline,
-          ),
-        ),
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 18, color: color),
+          if (label.isNotEmpty) ...[
+            const SizedBox(width: 5),
+            Text(
+              label,
+              style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+            ),
+          ],
+        ],
       ),
     );
   }
