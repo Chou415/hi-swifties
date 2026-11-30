@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>问卷回收台 · Hi, Swifties</title>
+<meta name="theme-color" content="#E5636E">
+<style>
+  :root{
+    --red:#E5636E;--deep:#C4555F;--coral:#E63946;--orange:#FF8C69;--peach:#FFB5A7;
+    --sakura:#F4A6C6;--lilac:#B565D8;--paper:#FDF6F7;--ink:#3E2B2E;--muted:#8E6E74;--line:#F3E0E3;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--paper);color:var(--ink);font-size:15px;line-height:1.6;
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;padding-bottom:40px}
+  .wrap{max-width:640px;margin:0 auto;padding:0 16px}
+  .hero{background:linear-gradient(120deg,var(--coral),var(--orange) 34%,var(--peach) 60%,var(--sakura) 80%,var(--lilac));
+    color:#fff;padding:26px 22px 24px;border-radius:0 0 24px 24px}
+  .hero h1{font-family:"Songti SC",Georgia,serif;font-style:italic;font-size:24px;margin:0 0 4px;font-weight:600}
+  .hero p{margin:0;font-size:12.5px;opacity:.95}
+  .card{background:#fff;border-radius:16px;padding:18px;margin-top:14px;box-shadow:0 6px 18px rgba(197,120,130,.07)}
+  .row{display:flex;gap:10px;align-items:center}
+  input{flex:1;border:1px solid var(--line);border-radius:12px;padding:11px 13px;font-size:15px;outline:none;font-family:inherit;background:#FFFCFC}
+  input:focus{border-color:var(--red)}
+  button{border:0;border-radius:12px;padding:11px 18px;font-size:14.5px;font-weight:600;color:#fff;cursor:pointer;
+    background:linear-gradient(100deg,var(--coral),var(--red));box-shadow:0 6px 16px rgba(230,57,70,.2)}
+  button.ghost{background:#fff;color:var(--deep);border:1px solid var(--line);box-shadow:none}
+  .stats{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:4px}
+  .stat{background:linear-gradient(160deg,#FFF8F9,#FFEFF3);border-radius:14px;padding:14px}
+  .stat .n{font-size:26px;font-weight:700;color:var(--deep);font-family:Georgia,serif}
+  .stat .l{font-size:12px;color:var(--muted);margin-top:2px}
+  .bar{height:8px;border-radius:99px;background:#FBE6EA;overflow:hidden;margin-top:8px}
+  .bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--coral),var(--sakura))}
+  h3{font-size:14px;margin:0 0 10px;color:var(--deep)}
+  .dist{display:flex;gap:6px;align-items:flex-end;height:84px;margin-top:6px}
+  .dist .col{flex:1;text-align:center}
+  .dist .b{background:linear-gradient(180deg,#FFD9DF,#F4A6C6);border-radius:6px 6px 0 0;min-height:3px}
+  .dist .k{font-size:11px;color:var(--muted);margin-top:5px}
+  .tagline{display:flex;justify-content:space-between;font-size:12.5px;color:var(--muted);margin-top:4px}
+  table{width:100%;border-collapse:collapse;font-size:12.8px}
+  th,td{text-align:left;padding:8px 6px;border-bottom:1px solid #F7EAEC;vertical-align:top}
+  th{color:var(--muted);font-weight:600;font-size:12px}
+  .pill{display:inline-block;padding:1px 8px;border-radius:99px;background:#FFF1F3;color:var(--deep);font-size:11.5px}
+  .empty{text-align:center;color:#B79CA1;padding:26px 0;font-size:13.5px}
+  .msg{font-size:13px;color:var(--deep);margin-top:8px;min-height:18px}
+  .hide{display:none}
+  .scroll{overflow-x:auto}
+  .foot{text-align:center;color:#B79CA1;font-size:11.5px;margin-top:20px}
+</style>
+</head>
+<body>
+
+<div class="hero"><div class="wrap" style="padding:0">
+  <h1>问卷回收台</h1>
+  <p>Hi, Swifties 内测 · 邀请码有效度统计</p>
+</div></div>
+
+<div class="wrap">
+
+  <div class="card" id="gate">
+    <div class="row">
+      <input id="key" type="password" placeholder="管理口令">
+      <button id="go">进入</button>
+    </div>
+    <div class="msg" id="gateMsg"></div>
+  </div>
+
+  <div id="panel" class="hide">
+
+    <div class="card">
+      <div class="stats">
+        <div class="stat">
+          <div class="n"><span id="nTotal">0</span></div>
+          <div class="l">已填问卷</div>
+        </div>
+        <div class="stat">
+          <div class="n"><span id="nAvg">—</span></div>
+          <div class="l">平均评分</div>
+        </div>
+      </div>
+
+      <div style="margin-top:16px">
+        <div class="tagline"><span>安卓 <b id="aFilled">0</b>/<span id="aTotal">31</span> 已填</span><span>已注册 <b id="aReg">0</b></span></div>
+        <div class="bar"><i id="aBar" style="width:0%"></i></div>
+      </div>
+      <div style="margin-top:12px">
+        <div class="tagline"><span>iOS <b id="iFilled">0</b>/<span id="iTotal">30</span> 已填</span><span>已注册 <b id="iReg">0</b></span></div>
+        <div class="bar"><i id="iBar" style="width:0%"></i></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>评分分布</h3>
+      <div class="dist" id="dist"></div>
+      <div class="row" style="margin-top:12px;justify-content:space-between">
+        <button class="ghost" id="csv">导出 CSV</button>
+        <button class="ghost" id="reset">退出</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>大家反馈最多的问题</h3>
+      <div id="probs"><div class="empty">还没有数据</div></div>
+    </div>
+
+    <div class="card">
+      <h3>明细</h3>
+      <div class="scroll"><table id="tbl">
+        <thead><tr><th>码</th><th>称呼</th><th>机型</th><th>分</th><th>问题</th><th>时间</th></tr></thead>
+        <tbody></tbody>
+      </table></div>
+      <div class="empty" id="emptyRow">还没有人填</div>
+    </div>
+
+  </div>
+
+  <div class="foot">数据存在云端，刷新即最新</div>
+</div>
+
+<script>
+(function(){
+  var KEY_STORE = 'swifties_survey_key';
+  var keyEl = document.getElementById('key');
+  var gateMsg = document.getElementById('gateMsg');
+  var saved = localStorage.getItem(KEY_STORE);
+  if(saved){ keyEl.value = saved; enter(saved); }
+
+  document.getElementById('go').onclick = function(){
+    var k = keyEl.value.trim();
+    if(!k){ gateMsg.textContent = '先填口令'; return; }
+    enter(k);
+  };
+
+  function enter(k){
+    gateMsg.textContent = '读取中…';
+    fetch('/api/survey/summary?key=' + encodeURIComponent(k))
+      .then(function(r){ if(!r.ok) throw new Error('口令不对'); return r.json(); })
+      .then(function(d){
+        localStorage.setItem(KEY_STORE, k);
+        document.getElementById('gate').classList.add('hide');
+        document.getElementById('panel').classList.remove('hide');
+        render(d, k);
+      })
+      .catch(function(e){ gateMsg.textContent = e.message || '进不去'; });
+  }
+
+  function render(d, k){
+    document.getElementById('nTotal').textContent = d.total || 0;
+    document.getElementById('nAvg').textContent = d.total ? (d.averageRating || 0).toFixed(1) : '—';
+
+    var A = d.android || {}, I = d.ios || {};
+    document.getElementById('aFilled').textContent = A.filled || 0;
+    document.getElementById('aTotal').textContent = A.total || 0;
+    document.getElementById('aReg').textContent = A.registered || 0;
+    document.getElementById('aBar').style.width = ((A.filled||0) / (A.total||1) * 100) + '%';
+
+    document.getElementById('iFilled').textContent = I.filled || 0;
+    document.getElementById('iTotal').textContent = I.total || 0;
+    document.getElementById('iReg').textContent = I.registered || 0;
+    document.getElementById('iBar').style.width = ((I.filled||0) / (I.total||1) * 100) + '%';
+
+    var items = d.items || [];
+    var cnt = {1:0,2:0,3:0,4:0,5:0};
+    items.forEach(function(s){ cnt[s.rating] = (cnt[s.rating]||0) + 1; });
+    var max = Math.max.apply(null, Object.keys(cnt).map(function(x){ return cnt[x]; })) || 1;
+    document.getElementById('dist').innerHTML = [1,2,3,4,5].map(function(n){
+      var h = Math.round(cnt[n] / max * 62) + 3;
+      return '<div class="col"><div class="b" style="height:'+h+'px"></div><div class="k">'+n+' 分<br>'+cnt[n]+'</div></div>';
+    }).join('');
+
+    var pc = {};
+    items.forEach(function(s){ (s.problems||[]).forEach(function(p){ pc[p] = (pc[p]||0)+1; }); });
+    var pl = Object.keys(pc).sort(function(a,b){ return pc[b]-pc[a]; });
+    document.getElementById('probs').innerHTML = pl.length
+      ? pl.map(function(p){
+          var w = Math.round(pc[p] / (items.length||1) * 100);
+          return '<div style="margin-bottom:9px"><div class="tagline"><span>'+p+'</span><span>'+pc[p]+' 人</span></div><div class="bar"><i style="width:'+w+'%"></i></div></div>';
+        }).join('')
+      : '<div class="empty">还没有人提问题</div>';
+
+    var tb = document.querySelector('#tbl tbody');
+    tb.innerHTML = items.slice().sort(function(a,b){ return (b.createdAt||'').localeCompare(a.createdAt||''); }).map(function(s){
+      var t = (s.createdAt||'').slice(5,16).replace('T',' ');
+      return '<tr><td><span class="pill">'+s.code+'</span></td><td>'+esc(s.nickname)+'</td><td>'+esc(s.device||'—')+'</td><td>'+s.rating+'</td><td>'+esc((s.problems||[]).join('、')||'—')+'</td><td>'+t+'</td></tr>';
+    }).join('');
+    document.getElementById('emptyRow').style.display = items.length ? 'none' : 'block';
+
+    document.getElementById('csv').onclick = function(){
+      window.open('/api/survey/export?key=' + encodeURIComponent(k), '_blank');
+    };
+    document.getElementById('reset').onclick = function(){
+      localStorage.removeItem(KEY_STORE); location.reload();
+    };
+  }
+
+  function esc(v){ return String(v==null?'':v).replace(/[&<>"]/g, function(c){ return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]; }); }
+})();
+</script>
+</body>
+</html>
