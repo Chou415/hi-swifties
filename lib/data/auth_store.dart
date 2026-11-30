@@ -40,6 +40,7 @@ class AuthStore extends ChangeNotifier {
   String? _loggedInEmail;
   String? _token;
   AuthUser? _remoteUser;
+  static const String _kRemoteUser = 'auth_remote_user';
   AuthRemoteService? _remote;
   String? _lastError;
 
@@ -83,6 +84,17 @@ class AuthStore extends ChangeNotifier {
     }
     _loggedInEmail = prefs.getString(_kLoggedInEmail);
     _token = prefs.getString('auth_token');
+    // 先用上次缓存的资料顶上，界面不会闪成“未登录”，随后再静默刷新
+    final cachedRemote = prefs.getString(_kRemoteUser);
+    if (cachedRemote != null && cachedRemote.isNotEmpty) {
+      try {
+        _remoteUser = AuthUser.fromJson(
+          (jsonDecode(cachedRemote) as Map).cast<String, dynamic>(),
+        );
+      } catch (_) {
+        _remoteUser = null;
+      }
+    }
     notifyListeners();
 
     // 有 token 就静默刷新一次用户信息，失败不打断启动
@@ -90,6 +102,7 @@ class AuthStore extends ChangeNotifier {
       try {
         _remoteUser = await _remote!.fetchCurrentUser();
         _loggedInEmail ??= _remoteUser?.email;
+        await _persistRemoteUser(_remoteUser);
         notifyListeners();
       } on ApiException catch (e) {
         if (e.statusCode == 401) {
@@ -118,7 +131,7 @@ class AuthStore extends ChangeNotifier {
           nickname: nickname,
           password: password,
         );
-        applyRemoteSession(service, user);
+        await applyRemoteSession(service, user);
         await _setLoggedIn(user.email);
         notifyListeners();
         return true;
@@ -151,7 +164,7 @@ class AuthStore extends ChangeNotifier {
         final service = _remote ?? AuthRemoteService(tokens: TokenStore(await SharedPreferences.getInstance()));
         _remote = service;
         final user = await service.login(email: email, password: password);
-        applyRemoteSession(service, user);
+        await applyRemoteSession(service, user);
         await _setLoggedIn(user.email);
         notifyListeners();
         return true;
@@ -184,15 +197,31 @@ class AuthStore extends ChangeNotifier {
     _loggedInEmail = null;
     _token = null;
     _remoteUser = null;
+    await _persistRemoteUser(null);
     notifyListeners();
   }
 
   /// 远程登录/注册成功后写入会话（token 已由 service 落盘）。
-  void applyRemoteSession(AuthRemoteService service, AuthUser user) {
+  Future<void> applyRemoteSession(
+    AuthRemoteService service,
+    AuthUser user,
+  ) async {
     _remote = service;
     _remoteUser = user;
     _loggedInEmail = user.email;
     _token = service.tokens.token;
+    await _persistRemoteUser(user);
+  }
+
+  Future<void> _persistRemoteUser(AuthUser? user) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (user == null) {
+        await prefs.remove(_kRemoteUser);
+      } else {
+        await prefs.setString(_kRemoteUser, jsonEncode(user.toJson()));
+      }
+    } catch (_) {}
   }
 
   /// 把资料改动同步到服务端（昵称 / 简介 / 头像网络地址）。
@@ -210,6 +239,7 @@ class AuthStore extends ChangeNotifier {
         bio: bio,
         avatar: avatar,
       );
+      await _persistRemoteUser(_remoteUser);
       notifyListeners();
       return true;
     } on ApiException catch (e) {

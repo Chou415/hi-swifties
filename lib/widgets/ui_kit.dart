@@ -204,6 +204,7 @@ class StoryBubble extends StatelessWidget {
   final String label;
   final String imagePath;
   final bool live;
+  final bool showPlus;
   final VoidCallback? onTap;
 
   const StoryBubble({
@@ -211,6 +212,7 @@ class StoryBubble extends StatelessWidget {
     required this.label,
     required this.imagePath,
     this.live = false,
+    this.showPlus = false,
     this.onTap,
   });
 
@@ -246,6 +248,21 @@ class StoryBubble extends StatelessWidget {
                     child: _avatar(),
                   ),
                 ),
+                if (showPlus)
+                  Positioned(
+                    bottom: -2,
+                    right: 0,
+                    child: Container(
+                      width: 20,
+                      height: 20,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF2635F),
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white, width: 2),
+                      ),
+                      child: const Icon(Icons.add, size: 12, color: Colors.white),
+                    ),
+                  ),
                 if (live)
                   Positioned(
                     top: -6,
@@ -335,7 +352,7 @@ class HandwrittenTitle extends StatelessWidget {
         style: TextStyle(
           fontFamily: 'Handwritten',
           fontSize: size,
-          height: 1.1,
+          height: 1.3,
           color: Colors.white,
           fontWeight: FontWeight.w600,
         ),

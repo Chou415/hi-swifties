@@ -154,6 +154,7 @@ class _HomePageState extends State<HomePage> {
       StoryBubble(
         label: 'Your story',
         imagePath: 'assets/banners/eras_collage.jpg',
+        showPlus: true,
         onTap: () => _push(const ComposePostPage()),
       ),
     ];
