@@ -120,6 +120,7 @@ class AuthStore extends ChangeNotifier {
     required String email,
     required String nickname,
     required String password,
+    String? inviteCode,
   }) async {
     _lastError = null;
     if (ApiConfig.hasBackend) {
@@ -130,6 +131,7 @@ class AuthStore extends ChangeNotifier {
           email: email,
           nickname: nickname,
           password: password,
+          inviteCode: inviteCode,
         );
         await applyRemoteSession(service, user);
         await _setLoggedIn(user.email);

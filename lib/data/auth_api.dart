@@ -212,10 +212,12 @@ class AuthRemoteService {
   }
 
   /// 注册：邮箱、昵称、密码；成功后保存 token 并返回用户。
+  /// [inviteCode] 为内测邀请码，一码一人，服务端校验后即作废。
   Future<AuthUser> register({
     required String email,
     required String nickname,
     required String password,
+    String? inviteCode,
   }) {
     return _guard(() async {
       final res = await _client
@@ -226,6 +228,8 @@ class AuthRemoteService {
               'email': email,
               'nickname': nickname,
               'password': password,
+              if (inviteCode != null && inviteCode.trim().isNotEmpty)
+                'inviteCode': inviteCode.trim(),
             }),
           )
           .timeout(_timeout);

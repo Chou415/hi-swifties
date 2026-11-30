@@ -33,6 +33,7 @@ const EMPTY = {
   news: [],
   likes: {},
   bookmarks: {},
+  invites: [],
 };
 let db = JSON.parse(JSON.stringify(EMPTY));
 if (fs.existsSync(DB_FILE)) {
@@ -190,6 +191,21 @@ const server = http.createServer(async (req, res) => {
       if (password.length < 6) return sendJson(res, 400, { message: '密码至少 6 位' });
       if (db.users.some((u) => u.email === email)) return sendJson(res, 409, { message: '邮箱已注册' });
 
+      // ——— 内测邀请码 ———
+      // 一码一人，用过即失效。老账号登录不走这里，不受影响。
+      // 需要临时放开时启动加环境变量 INVITE_FREE=1
+      const inviteFree = process.env.INVITE_FREE === '1';
+      let slot = null;
+      if (!inviteFree) {
+        const inviteCode = String(body.inviteCode || body.code || '')
+          .replace(/\s+/g, '')
+          .toUpperCase();
+        if (!inviteCode) return sendJson(res, 400, { message: '还需要内测邀请码' });
+        slot = db.invites.find((i) => i.code === inviteCode);
+        if (!slot) return sendJson(res, 400, { message: '邀请码不正确，请核对后重输' });
+        if (slot.usedBy) return sendJson(res, 400, { message: '这个邀请码已经被用过了' });
+      }
+
       const salt = crypto.randomBytes(8).toString('hex');
       const user = {
         id: uid(),
@@ -201,7 +217,12 @@ const server = http.createServer(async (req, res) => {
         bio: '',
         avatar: '',
         createdAt: new Date().toISOString(),
+        inviteCode: slot ? slot.code : null,
       };
+      if (slot) {
+        slot.usedBy = user.id;
+        slot.usedAt = new Date().toISOString();
+      }
       db.users.push(user);
       saveDb();
       return sendJson(res, 200, { token: user.token, user: publicUser(user) });
@@ -233,6 +254,16 @@ const server = http.createServer(async (req, res) => {
         saveDb();
       }
       return sendJson(res, 200, { ok: true });
+    }
+
+    // ——— 内测名额（只报数量，不返回码本身）———
+    if (route === '/api/invites/status' && req.method === 'GET') {
+      const stat = (g) => {
+        const list = db.invites.filter((i) => i.group === g);
+        const used = list.filter((i) => i.usedBy).length;
+        return { total: list.length, used, left: list.length - used };
+      };
+      return sendJson(res, 200, { android: stat('android'), ios: stat('ios') });
     }
 
     // ——— 帖子 ———

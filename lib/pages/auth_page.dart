@@ -17,6 +17,7 @@ class _AuthPageState extends State<AuthPage> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _nicknameController = TextEditingController();
+  final _inviteController = TextEditingController();
   final _formKey = GlobalKey<FormState>();
 
   bool _isRegister = false;
@@ -28,6 +29,7 @@ class _AuthPageState extends State<AuthPage> {
     _emailController.dispose();
     _passwordController.dispose();
     _nicknameController.dispose();
+    _inviteController.dispose();
     super.dispose();
   }
 
@@ -49,6 +51,7 @@ class _AuthPageState extends State<AuthPage> {
               email: email,
               nickname: _nicknameController.text.trim(),
               password: password,
+              inviteCode: _inviteController.text.trim(),
             )
           : await auth.login(email: email, password: password);
     } on ApiException catch (e) {
@@ -169,6 +172,21 @@ class _AuthPageState extends State<AuthPage> {
                     return null;
                   },
                 ),
+                if (_isRegister) ...[
+                  const SizedBox(height: AppSpacing.gapSmall),
+                  TextFormField(
+                    controller: _inviteController,
+                    textCapitalization: TextCapitalization.characters,
+                    decoration: const InputDecoration(
+                      labelText: '内测邀请码',
+                      hintText: 'A-XXXXXX',
+                      helperText: '内测阶段需要邀请码，一个码只能注册一个账号',
+                    ),
+                    validator: (v) => (v == null || v.trim().isEmpty)
+                        ? '请填写内测邀请码'
+                        : null,
+                  ),
+                ],
                 if (_error != null)
                   Padding(
                     padding: const EdgeInsets.only(top: AppSpacing.gapSmall),
