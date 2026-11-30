@@ -122,7 +122,8 @@ class _HomePageState extends State<HomePage> {
 
   Widget _header(BuildContext context, String avatar) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(18, 12, 18, 0),
+      // 手写字形的上缘会超出文本行，顶部多留一点，避免贴着屏幕被裁
+      padding: const EdgeInsets.fromLTRB(18, 26, 18, 0),
       child: Row(
         children: [
           const HandwrittenTitle('Hi, Swifties', size: 31),
