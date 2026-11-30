@@ -1,0 +1,76 @@
+name: Build Web PWA
+
+# 把 Flutter 工程编译成 Web 版（PWA），供 iOS/Android/桌面浏览器直接访问。
+# 产物：build/web（可部署到任意静态托管），同时尝试发布到 GitHub Pages。
+on:
+  workflow_dispatch:
+    inputs:
+      api_base_url:
+        description: '后端地址（留空 = 纯本地离线版）'
+        required: false
+        default: ''
+  push:
+    branches: [main, master]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: web-pwa-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          channel: stable
+          cache: true
+
+      - name: Pub get
+        run: flutter pub get
+
+      - name: Build Web
+        env:
+          API_BASE_URL: ${{ inputs.api_base_url || vars.API_BASE_URL_WEB || '' }}
+        run: |
+          flutter build web --release --base-href / \
+            --dart-define=API_BASE_URL="$API_BASE_URL"
+
+      - name: Show output size
+        run: du -sh build/web && ls build/web | head -20
+
+      - name: Upload web artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: hi-swifties-web
+          path: build/web
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+
+  deploy-pages:
+    needs: build-web
+    runs-on: ubuntu-latest
+    # 私有仓库的 Pages 需要付费计划；公开仓库可免费发布
+    if: github.event.repository.private == false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

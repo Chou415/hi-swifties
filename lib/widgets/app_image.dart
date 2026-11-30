@@ -1,6 +1,6 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
+
+import 'file_image_web.dart' if (dart.library.io) 'file_image_io.dart';
 
 /// 统一图片组件：同时支持 assets 静态资源、网络地址与本地文件路径。
 class AppImage extends StatelessWidget {
@@ -53,15 +53,14 @@ class AppImage extends StatelessWidget {
         errorBuilder: (_, __, ___) => _placeholder(context),
       );
     }
-    final file = File(p);
-    if (!file.existsSync()) return _placeholder(context);
-    return Image.file(
-      file,
+    final local = buildLocalFileImage(
+      p,
       width: width,
       height: height,
       fit: fit,
-      errorBuilder: (_, __, ___) => _placeholder(context),
+      onError: () => _placeholder(context),
     );
+    return local ?? _placeholder(context);
   }
 
   @override

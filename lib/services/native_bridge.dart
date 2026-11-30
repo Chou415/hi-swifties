@@ -12,8 +12,9 @@ class NativeBridge {
 
   /// 从系统相册选择一张图片，返回本地路径；取消返回 null。
   static Future<String?> pickImage() async {
-    // iOS 侧没有 hi_swifties/native 的原生实现，直接用 image_picker
-    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
+    // Web 和 iOS 都没有 hi_swifties/native 的原生实现，直接用 image_picker
+    // （Web 上 image_picker_for_web 返回 blob: URL，可直接用 Image.network 渲染）
+    if (kIsWeb || defaultTargetPlatform == TargetPlatform.iOS) {
       try {
         final file = await ImagePicker().pickImage(source: ImageSource.gallery);
         return file?.path;
@@ -51,6 +52,8 @@ class NativeBridge {
 
   /// 保存 base64 编码的 PNG 图片到应用目录，返回本地路径；失败返回 null。
   static Future<String?> saveImage(String base64Png) async {
+    // Web 端没有应用目录，交给调用方兜底
+    if (kIsWeb) return null;
     try {
       return await _channel.invokeMethod<String>('saveImage', {'base64': base64Png});
     } on PlatformException {
@@ -62,6 +65,7 @@ class NativeBridge {
 
   /// 把已有的本地图片文件复制到应用目录，返回新路径；失败返回 null。
   static Future<String?> saveLocalImage(String path) async {
+    if (kIsWeb) return null;
     try {
       return await _channel.invokeMethod<String>('saveLocalImage', {'path': path});
     } on PlatformException {
@@ -74,6 +78,7 @@ class NativeBridge {
   /// 保存图片到系统公共相册（Pictures/HiSwifties）。
   /// 传 [path] 保存本地文件，或传 [base64] 保存编码后的 PNG 字节；失败返回 null。
   static Future<String?> saveToGallery({String? path, String? base64}) async {
+    if (kIsWeb) return null;
     try {
       return await _channel.invokeMethod<String>(
         'saveToGallery',

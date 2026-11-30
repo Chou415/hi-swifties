@@ -1,10 +1,10 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
 import 'api_client.dart';
 import 'auth_api.dart';
+import 'local_bytes_web.dart' if (dart.library.io) 'local_bytes_io.dart';
 
 /// 把本机图片上传到后端，换取可跨设备访问的地址。
 ///
@@ -32,14 +32,11 @@ class ImageUploadService {
     if ((ApiClient.instance.token ?? '').isEmpty) return null;
 
     try {
-      final file = File(path);
-      if (!file.existsSync()) return null;
-      final length = await file.length();
-      if (length <= 0 || length > maxBytes) {
-        debugPrint('[upload] 跳过：文件过大或为空（$length bytes）');
+      final bytes = await readLocalBytes(path, maxBytes: maxBytes);
+      if (bytes == null || bytes.isEmpty) {
+        debugPrint('[upload] 跳过：文件不可读、为空或超出上限');
         return null;
       }
-      final bytes = await file.readAsBytes();
       final dataUrl = 'data:${_mimeOf(path)};base64,${base64Encode(bytes)}';
 
       final data = await ApiClient.instance.post('/api/upload', {'dataUrl': dataUrl});
