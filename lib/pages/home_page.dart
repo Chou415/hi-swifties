@@ -10,7 +10,6 @@ import '../widgets/app_image.dart';
 import 'album_detail_page.dart';
 import 'compose_album_page.dart';
 import 'search_page.dart';
-import 'video_page.dart';
 
 /// 首页 · 专辑时间轴（含用户投稿的专辑数据）
 class HomePage extends StatefulWidget {
@@ -100,57 +99,6 @@ class _HomePageState extends State<HomePage> {
                         ],
                       ),
                     ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: AppSpacing.gapCard),
-            // 视频馆入口
-            InkWell(
-              borderRadius: BorderRadius.circular(AppSpacing.radiusCard),
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const VideoPage()),
-              ),
-              child: Container(
-                padding: const EdgeInsets.all(AppSpacing.paddingCard),
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [AppColors.primary, Color(0xFFF4A6C6)],
-                  ),
-                  borderRadius: BorderRadius.circular(AppSpacing.radiusCard),
-                  boxShadow: AppSpacing.cardShadow,
-                ),
-                child: Row(
-                  children: [
-                    const CircleAvatar(
-                      radius: 22,
-                      backgroundColor: Colors.white24,
-                      child: Icon(Icons.play_arrow, color: Colors.white),
-                    ),
-                    const SizedBox(width: AppSpacing.gapSmall),
-                    const Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '视频馆',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 17,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          SizedBox(height: 2),
-                          Text(
-                            'MV · 巡演现场 · 访谈 · 幕后纪录',
-                            style: TextStyle(color: Colors.white70, fontSize: 12),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const Icon(Icons.chevron_right, color: Colors.white),
                   ],
                 ),
               ),

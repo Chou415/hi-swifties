@@ -1,0 +1,13 @@
+{
+  "name": "hi-swifties-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Hi, Swifties 后端：账号、社区、视频、关注与通知，JSON 文件持久化",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

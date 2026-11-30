@@ -4,13 +4,17 @@ import '../data/post_store.dart';
 import '../data/topic_utils.dart';
 import '../main.dart';
 import '../models/post.dart';
+import '../models/video_item.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../widgets/app_image.dart';
+import '../widgets/video_card.dart';
 import 'compose_post_page.dart';
 import 'hot_rank_page.dart';
 import 'post_detail_page.dart';
 import 'topic_board_page.dart';
+import 'video_edit_page.dart';
+import 'video_feed_page.dart';
 
 /// 社区 Feed 页面：话题榜 + 话题筛选 + 图文帖子（可点赞/收藏）
 class CommunityPage extends StatefulWidget {
@@ -31,6 +35,66 @@ class _CommunityPageState extends State<CommunityPage> {
       MaterialPageRoute(builder: (_) => const ComposePostPage()),
     );
     if (mounted) setState(() {});
+  }
+
+  Future<void> _openVideoCompose() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const VideoEditPage()),
+    );
+    if (mounted) setState(() {});
+  }
+
+  /// 图文与视频交错混排：每 2 帖插 1 条视频，避免某一种刷屏
+  List<Object> _merge(List<Post> posts, List<VideoItem> videos) {
+    final out = <Object>[];
+    var vi = 0;
+    for (var i = 0; i < posts.length; i++) {
+      out.add(posts[i]);
+      if (i % 2 == 0 && vi < videos.length) out.add(videos[vi++]);
+    }
+    while (vi < videos.length) {
+      out.add(videos[vi++]);
+    }
+    return out;
+  }
+
+  Widget _buildFeed(BuildContext context, List<Post> posts) {
+    final provider = ListenableProvider.of(context);
+    final videos = (_tag == '全部' && _topic == null)
+        ? provider.videos.items
+        : const <VideoItem>[];
+    final items = _merge(posts, videos);
+
+    if (items.isEmpty) {
+      return Center(
+        child: Text('这个话题下还没有帖子', style: AppTextStyles.captionStyle(context)),
+      );
+    }
+
+    return ListView.separated(
+      padding: const EdgeInsets.all(AppSpacing.paddingPage),
+      itemCount: items.length,
+      separatorBuilder: (_, __) => const SizedBox(height: AppSpacing.gapCard),
+      itemBuilder: (context, i) {
+        final it = items[i];
+        if (it is VideoItem) {
+          final index = videos.indexWhere((v) => v.id == it.id);
+          return VideoCard(
+            video: it,
+            likeCount: provider.videos.likeCountOf(it),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => VideoFeedPage(
+                  videos: videos,
+                  initialIndex: index < 0 ? 0 : index,
+                ),
+              ),
+            ),
+          );
+        }
+        return _PostCard(post: it as Post);
+      },
+    );
   }
 
   Future<void> _openTopicBoard(List<TopicStat> topics) async {
@@ -131,25 +195,30 @@ class _CommunityPageState extends State<CommunityPage> {
                 ],
               ),
             ),
-          Expanded(
-            child: filtered.isEmpty
-                ? Center(
-                    child: Text('这个话题下还没有帖子', style: AppTextStyles.captionStyle(context)),
-                  )
-                : ListView.separated(
-                    padding: const EdgeInsets.all(AppSpacing.paddingPage),
-                    itemCount: filtered.length,
-                    separatorBuilder: (_, __) =>
-                        const SizedBox(height: AppSpacing.gapCard),
-                    itemBuilder: (context, i) => _PostCard(post: filtered[i]),
-                  ),
-          ),
+          Expanded(child: _buildFeed(context, filtered)),
         ],
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _openCompose,
-        backgroundColor: AppColors.primary,
-        child: const Icon(Icons.add, color: Colors.white),
+      floatingActionButton: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          FloatingActionButton.small(
+            heroTag: 'fab-video',
+            tooltip: '投稿视频',
+            onPressed: _openVideoCompose,
+            backgroundColor: Colors.white,
+            child: const Icon(Icons.videocam_outlined,
+                color: AppColors.primary),
+          ),
+          const SizedBox(height: 10),
+          FloatingActionButton(
+            heroTag: 'fab-post',
+            tooltip: '发图文',
+            onPressed: _openCompose,
+            backgroundColor: AppColors.primary,
+            child: const Icon(Icons.add, color: Colors.white),
+          ),
+        ],
       ),
     );
   }

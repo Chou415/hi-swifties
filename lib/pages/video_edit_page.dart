@@ -1,0 +1,626 @@
+import 'package:flutter/material.dart';
+
+import '../data/auth_api.dart';
+import '../main.dart';
+import '../models/video_item.dart';
+import '../services/native_bridge.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_spacing.dart';
+import '../widgets/app_image.dart';
+
+/// 投稿视频（编辑页）。
+///
+/// 发布前可设置：
+/// - 基础：封面、标题、简介、话题
+/// - 参数：画幅比例、画质、倍速、时长
+/// - 文字水印：内容、位置、透明度、字号
+/// - 字幕：多条时间段字幕
+/// 顶部实时预览，所见即所得。
+class VideoEditPage extends StatefulWidget {
+  const VideoEditPage({super.key});
+
+  @override
+  State<VideoEditPage> createState() => _VideoEditPageState();
+}
+
+class _VideoEditPageState extends State<VideoEditPage> {
+  final _formKey = GlobalKey<FormState>();
+  final _titleController = TextEditingController();
+  final _urlController = TextEditingController();
+  final _descController = TextEditingController();
+  final _durationController = TextEditingController();
+  final _watermarkController = TextEditingController(text: 'Hi, Swifties');
+  final _subtitleTextController = TextEditingController();
+  final _subStartController = TextEditingController(text: '00:00');
+  final _subEndController = TextEditingController(text: '00:03');
+
+  VideoType _type = VideoType.live;
+  String? _coverPath;
+  bool _busy = false;
+
+  String _ratio = '9:16';
+  String _quality = '1080p';
+  double _speed = 1.0;
+
+  WatermarkPosition _watermarkPosition = WatermarkPosition.bottomLeft;
+  double _watermarkOpacity = 0.65;
+  double _watermarkSize = 14;
+
+  final List<VideoSubtitle> _subtitles = [];
+
+  @override
+  void dispose() {
+    for (final c in [
+      _titleController,
+      _urlController,
+      _descController,
+      _durationController,
+      _watermarkController,
+      _subtitleTextController,
+      _subStartController,
+      _subEndController,
+    ]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _pickCover() async {
+    final path = await NativeBridge.pickImage();
+    if (path == null || !mounted) return;
+    setState(() => _coverPath = path);
+  }
+
+  void _toast(String msg) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+  }
+
+  double _parseTime(String raw) {
+    final parts = raw.trim().split(':');
+    if (parts.length == 2) {
+      final m = int.tryParse(parts[0]) ?? 0;
+      final s = int.tryParse(parts[1]) ?? 0;
+      return (m * 60 + s).toDouble();
+    }
+    return double.tryParse(raw.trim()) ?? 0;
+  }
+
+  void _addSubtitle() {
+    final text = _subtitleTextController.text.trim();
+    if (text.isEmpty) {
+      _toast('先写一句字幕内容');
+      return;
+    }
+    final start = _parseTime(_subStartController.text);
+    final end = _parseTime(_subEndController.text);
+    if (end <= start) {
+      _toast('结束时间要大于开始时间');
+      return;
+    }
+    setState(() {
+      _subtitles.add(VideoSubtitle(start: start, end: end, text: text));
+      _subtitleTextController.clear();
+      _subStartController.text = _fmt(end);
+      _subEndController.text = _fmt(end + 3);
+    });
+  }
+
+  String _fmt(double s) {
+    final m = (s ~/ 60).toString().padLeft(2, '0');
+    final sec = (s % 60).floor().toString().padLeft(2, '0');
+    return '$m:$sec';
+  }
+
+  Future<void> _submit() async {
+    if (!_formKey.currentState!.validate()) return;
+    final provider = ListenableProvider.of(context);
+    setState(() => _busy = true);
+
+    String? cover = _coverPath;
+    if (cover != null && cover.isNotEmpty) {
+      final saved = await NativeBridge.saveLocalImage(cover);
+      if (saved != null && saved.isNotEmpty) cover = saved;
+    }
+
+    try {
+      await provider.videos.addVideo(
+        title: _titleController.text,
+        type: _type,
+        description: _descController.text,
+        url: _urlController.text,
+        coverAsset: cover ?? '',
+        duration: _durationController.text,
+        authorId: provider.auth.currentAccount?.email ?? '',
+        authorName: provider.user.nickname.isEmpty
+            ? 'Swifties'
+            : provider.user.nickname,
+        authorAvatar: provider.user.avatarPath,
+        ratio: _ratio,
+        quality: _quality,
+        speed: _speed,
+        watermarkText: _watermarkController.text,
+        watermarkPosition: _watermarkPosition,
+        watermarkOpacity: _watermarkOpacity,
+        watermarkSize: _watermarkSize,
+        subtitles: List<VideoSubtitle>.from(_subtitles),
+      );
+      await provider.user.addPoints(10, '投稿视频');
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _busy = false);
+      _toast('发布失败：${e.message}');
+      return;
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _busy = false);
+      _toast('发布失败：$e');
+      return;
+    }
+    if (!mounted) return;
+    Navigator.of(context).pop(true);
+    _toast('已发布到社区');
+  }
+
+  Alignment _alignOf(WatermarkPosition p) {
+    switch (p) {
+      case WatermarkPosition.topLeft:
+        return Alignment.topLeft;
+      case WatermarkPosition.topRight:
+        return Alignment.topRight;
+      case WatermarkPosition.center:
+        return Alignment.center;
+      case WatermarkPosition.bottomRight:
+        return Alignment.bottomRight;
+      case WatermarkPosition.bottomLeft:
+        return Alignment.bottomLeft;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final double ar = _ratio == '16:9'
+        ? 16 / 9
+        : _ratio == '1:1'
+            ? 1
+            : 9 / 16;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('编辑并投稿'),
+        actions: [
+          TextButton(
+            onPressed: _busy ? null : _submit,
+            child: Text(_busy ? '发布中…' : '发布'),
+          ),
+        ],
+        bottom: _busy
+            ? const PreferredSize(
+                preferredSize: Size.fromHeight(3),
+                child: LinearProgressIndicator(minHeight: 3),
+              )
+            : null,
+      ),
+      body: Form(
+        key: _formKey,
+        child: ListView(
+          padding: const EdgeInsets.all(AppSpacing.paddingPage),
+          children: [
+            // —— 预览 ——
+            Center(
+              child: GestureDetector(
+                onTap: _pickCover,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(18),
+                  child: Container(
+                    constraints: const BoxConstraints(maxHeight: 340),
+                    color: Colors.black,
+                    child: AspectRatio(
+                      aspectRatio: ar,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          AppImage(path: _coverPath, fit: BoxFit.cover),
+                          const DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [Color(0x33000000), Color(0xB3000000)],
+                              ),
+                            ),
+                          ),
+                          if (_coverPath == null)
+                            const Center(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(Icons.add_photo_alternate_outlined,
+                                      color: Colors.white54, size: 34),
+                                  SizedBox(height: 6),
+                                  Text('点击选择封面',
+                                      style: TextStyle(
+                                          color: Colors.white54,
+                                          fontSize: 12)),
+                                ],
+                              ),
+                            ),
+                          // 水印预览
+                          if (_watermarkController.text.trim().isNotEmpty)
+                            Align(
+                              alignment: _alignOf(_watermarkPosition),
+                              child: Padding(
+                                padding: const EdgeInsets.all(12),
+                                child: Opacity(
+                                  opacity: _watermarkOpacity,
+                                  child: Text(
+                                    _watermarkController.text,
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: _watermarkSize,
+                                      fontWeight: FontWeight.w600,
+                                      shadows: const [
+                                        Shadow(
+                                            color: Colors.black54,
+                                            blurRadius: 3),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          // 字幕预览
+                          if (_subtitles.isNotEmpty)
+                            Positioned(
+                              left: 10,
+                              right: 10,
+                              bottom: 16,
+                              child: Center(
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 8, vertical: 4),
+                                  decoration: BoxDecoration(
+                                    color: Colors.black54,
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: Text(
+                                    _subtitles.first.text,
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                        color: Colors.white, fontSize: 12),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          Positioned(
+                            right: 8,
+                            top: 8,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: Colors.black54,
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              child: Text(
+                                '$_ratio · $_quality',
+                                style: const TextStyle(
+                                    color: Colors.white, fontSize: 10.5),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Center(
+              child: Text(
+                '点画面换封面 · 以下设置会在播放页生效',
+                style: AppTextStyles.captionStyle(context),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.gapMedium),
+
+            // —— 基础信息 ——
+            _SectionTitle(title: '基础信息'),
+            Wrap(
+              spacing: AppSpacing.gapSmall,
+              runSpacing: AppSpacing.gapSmall,
+              children: VideoType.values.map((t) {
+                final active = t == _type;
+                return ChoiceChip(
+                  label: Text(t.topicTag),
+                  selected: active,
+                  onSelected: (_) => setState(() => _type = t),
+                  backgroundColor: Theme.of(context).cardTheme.color,
+                  selectedColor: AppColors.primary,
+                  labelStyle: TextStyle(
+                    color: active
+                        ? Theme.of(context).colorScheme.onPrimary
+                        : Theme.of(context).colorScheme.onSurface,
+                  ),
+                  side: BorderSide.none,
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: AppSpacing.gapSmall),
+            TextFormField(
+              controller: _titleController,
+              decoration: const InputDecoration(
+                labelText: '标题',
+                hintText: '例如：Eras Tour 东京场 Cruel Summer 饭拍',
+              ),
+              validator: (v) =>
+                  (v == null || v.trim().isEmpty) ? '起个标题吧' : null,
+            ),
+            const SizedBox(height: AppSpacing.gapSmall),
+            TextFormField(
+              controller: _urlController,
+              decoration: const InputDecoration(
+                labelText: '视频链接（选填）',
+                hintText: 'B站 / YouTube 链接；留空则按标题搜索',
+              ),
+              keyboardType: TextInputType.url,
+            ),
+            const SizedBox(height: AppSpacing.gapSmall),
+            TextFormField(
+              controller: _descController,
+              maxLines: 3,
+              minLines: 2,
+              decoration: const InputDecoration(
+                labelText: '简介',
+                hintText: '看点、出处、拍摄背景…',
+                alignLabelWithHint: true,
+              ),
+              validator: (v) =>
+                  (v == null || v.trim().isEmpty) ? '写点简介再发布吧' : null,
+            ),
+            const SizedBox(height: AppSpacing.gapSmall),
+            TextFormField(
+              controller: _durationController,
+              decoration: const InputDecoration(
+                labelText: '时长（选填）',
+                hintText: '例如 3:42',
+              ),
+            ),
+            const SizedBox(height: AppSpacing.gapMedium),
+
+            // —— 画面参数 ——
+            _SectionTitle(title: '画面参数'),
+            _LabelRow(label: '画幅'),
+            Wrap(
+              spacing: 8,
+              children: ['9:16', '16:9', '1:1'].map((r) {
+                final active = r == _ratio;
+                return ChoiceChip(
+                  label: Text(r),
+                  selected: active,
+                  onSelected: (_) => setState(() => _ratio = r),
+                  backgroundColor: Theme.of(context).cardTheme.color,
+                  selectedColor: AppColors.primary,
+                  labelStyle: TextStyle(
+                    color: active
+                        ? Theme.of(context).colorScheme.onPrimary
+                        : Theme.of(context).colorScheme.onSurface,
+                  ),
+                  side: BorderSide.none,
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: AppSpacing.gapSmall),
+            _LabelRow(label: '画质'),
+            Wrap(
+              spacing: 8,
+              children: ['720p', '1080p', '2K', '4K'].map((q) {
+                final active = q == _quality;
+                return ChoiceChip(
+                  label: Text(q),
+                  selected: active,
+                  onSelected: (_) => setState(() => _quality = q),
+                  backgroundColor: Theme.of(context).cardTheme.color,
+                  selectedColor: AppColors.primary,
+                  labelStyle: TextStyle(
+                    color: active
+                        ? Theme.of(context).colorScheme.onPrimary
+                        : Theme.of(context).colorScheme.onSurface,
+                  ),
+                  side: BorderSide.none,
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: AppSpacing.gapSmall),
+            _LabelRow(label: '倍速 ${_speed}x'),
+            Slider(
+              value: _speed,
+              min: 0.5,
+              max: 2.0,
+              divisions: 3,
+              activeColor: AppColors.primary,
+              label: '${_speed}x',
+              onChanged: (v) => setState(() => _speed = v),
+            ),
+            const SizedBox(height: AppSpacing.gapMedium),
+
+            // —— 文字水印 ——
+            _SectionTitle(title: '文字水印'),
+            TextFormField(
+              controller: _watermarkController,
+              decoration: const InputDecoration(
+                labelText: '水印文字',
+                hintText: '例如 @HiSwifties / 站内 ID',
+              ),
+              onChanged: (_) => setState(() {}),
+            ),
+            const SizedBox(height: AppSpacing.gapSmall),
+            _LabelRow(label: '位置'),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: WatermarkPosition.values.map((p) {
+                final active = p == _watermarkPosition;
+                return ChoiceChip(
+                  label: Text(p.label),
+                  selected: active,
+                  onSelected: (_) => setState(() => _watermarkPosition = p),
+                  backgroundColor: Theme.of(context).cardTheme.color,
+                  selectedColor: AppColors.primary,
+                  labelStyle: TextStyle(
+                    color: active
+                        ? Theme.of(context).colorScheme.onPrimary
+                        : Theme.of(context).colorScheme.onSurface,
+                  ),
+                  side: BorderSide.none,
+                );
+              }).toList(),
+            ),
+            _LabelRow(label: '透明度 ${(_watermarkOpacity * 100).round()}%'),
+            Slider(
+              value: _watermarkOpacity,
+              min: 0.1,
+              max: 1.0,
+              divisions: 9,
+              activeColor: AppColors.primary,
+              onChanged: (v) => setState(() => _watermarkOpacity = v),
+            ),
+            _LabelRow(label: '字号 ${_watermarkSize.round()}'),
+            Slider(
+              value: _watermarkSize,
+              min: 10,
+              max: 28,
+              divisions: 9,
+              activeColor: AppColors.primary,
+              onChanged: (v) => setState(() => _watermarkSize = v),
+            ),
+            const SizedBox(height: AppSpacing.gapMedium),
+
+            // —— 字幕 ——
+            _SectionTitle(title: '字幕（${_subtitles.length} 条）'),
+            for (int i = 0; i < _subtitles.length; i++)
+              Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).cardTheme.color,
+                  borderRadius: BorderRadius.circular(AppSpacing.radiusCard),
+                ),
+                child: Row(
+                  children: [
+                    Text(
+                      _subtitles[i].range,
+                      style: AppTextStyles.captionStyle(context),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        _subtitles[i].text,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.bodyStyle(context),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => setState(() => _subtitles.removeAt(i)),
+                      icon: const Icon(Icons.close, size: 16),
+                    ),
+                  ],
+                ),
+              ),
+            Row(
+              children: [
+                SizedBox(
+                  width: 64,
+                  child: TextField(
+                    controller: _subStartController,
+                    decoration: const InputDecoration(
+                      labelText: '开始',
+                      isDense: true,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                SizedBox(
+                  width: 64,
+                  child: TextField(
+                    controller: _subEndController,
+                    decoration: const InputDecoration(
+                      labelText: '结束',
+                      isDense: true,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: TextField(
+                    controller: _subtitleTextController,
+                    decoration: const InputDecoration(
+                      hintText: '字幕内容',
+                      isDense: true,
+                    ),
+                    onSubmitted: (_) => _addSubtitle(),
+                  ),
+                ),
+                IconButton(
+                  onPressed: _addSubtitle,
+                  icon: const Icon(Icons.add_circle, color: AppColors.primary),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.gapMedium),
+            Text(
+              '视频文件请用外链分享；画面参数、水印与字幕会保存在账号下，粉丝打开时按你的设置渲染。',
+              style: AppTextStyles.captionStyle(context),
+            ),
+            const SizedBox(height: 30),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SectionTitle extends StatelessWidget {
+  final String title;
+  const _SectionTitle({required this.title});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        children: [
+          Container(
+            width: 3,
+            height: 14,
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                colors: [AppColors.primary, AppColors.accentPurple],
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+              ),
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+          const SizedBox(width: 6),
+          Text(title, style: AppTextStyles.titleCardStyle(context)),
+        ],
+      ),
+    );
+  }
+}
+
+class _LabelRow extends StatelessWidget {
+  final String label;
+  const _LabelRow({required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Text(label, style: AppTextStyles.captionStyle(context)),
+    );
+  }
+}

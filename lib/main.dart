@@ -4,6 +4,7 @@ import 'data/api_client.dart';
 import 'data/auth_store.dart';
 import 'data/comment_store.dart';
 import 'data/favorite_store.dart';
+import 'data/follow_store.dart';
 import 'data/local_record_store.dart';
 import 'data/news_store.dart';
 import 'data/post_store.dart';
@@ -13,6 +14,7 @@ import 'data/user_store.dart';
 import 'data/video_store.dart';
 import 'pages/auth_page.dart';
 import 'pages/community_page.dart';
+import 'pages/follow_page.dart';
 import 'pages/home_page.dart';
 import 'pages/news_page.dart';
 import 'pages/profile_page.dart';
@@ -41,6 +43,7 @@ void main() async {
   final userAlbums = UserAlbumStore();
   final tracks = TrackStore();
   final videos = VideoStore();
+  final follow = FollowStore();
   await _safeLoad(store.load, '收藏');
   await _safeLoad(records.load, '记录');
   await _safeLoad(auth.load, '账号');
@@ -67,6 +70,7 @@ void main() async {
   await _safeLoad(userAlbums.load, '投稿专辑');
   await _safeLoad(tracks.load, '单曲收藏');
   await _safeLoad(videos.load, '视频');
+  await _safeLoad(follow.load, '关注');
   runApp(HiSwiftiesApp(
     store: store,
     records: records,
@@ -78,6 +82,7 @@ void main() async {
     userAlbums: userAlbums,
     tracks: tracks,
     videos: videos,
+    follow: follow,
   ));
 }
 
@@ -92,6 +97,7 @@ class HiSwiftiesApp extends StatelessWidget {
   final UserAlbumStore userAlbums;
   final TrackStore tracks;
   final VideoStore videos;
+  final FollowStore follow;
 
   const HiSwiftiesApp({
     super.key,
@@ -105,6 +111,7 @@ class HiSwiftiesApp extends StatelessWidget {
     required this.userAlbums,
     required this.tracks,
     required this.videos,
+    required this.follow,
   });
 
   @override
@@ -120,6 +127,7 @@ class HiSwiftiesApp extends StatelessWidget {
       userAlbums: userAlbums,
       tracks: tracks,
       videos: videos,
+      follow: follow,
       child: MaterialApp(
         title: 'Hi, Swifties',
         debugShowCheckedModeBanner: false,
@@ -154,6 +162,7 @@ class ListenableProvider extends InheritedWidget {
   final UserAlbumStore userAlbums;
   final TrackStore tracks;
   final VideoStore videos;
+  final FollowStore follow;
 
   const ListenableProvider({
     super.key,
@@ -167,6 +176,7 @@ class ListenableProvider extends InheritedWidget {
     required this.userAlbums,
     required this.tracks,
     required this.videos,
+    required this.follow,
     required super.child,
   });
 
@@ -188,7 +198,8 @@ class ListenableProvider extends InheritedWidget {
       user != oldWidget.user ||
       userAlbums != oldWidget.userAlbums ||
       tracks != oldWidget.tracks ||
-      videos != oldWidget.videos;
+      videos != oldWidget.videos ||
+      follow != oldWidget.follow;
 }
 
 class MainScaffold extends StatefulWidget {
@@ -204,6 +215,7 @@ class _MainScaffoldState extends State<MainScaffold> {
   static const List<Widget> _pages = [
     HomePage(),
     CommunityPage(),
+    FollowPage(),
     NewsPage(),
     ProfilePage(),
   ];
@@ -214,6 +226,7 @@ class _MainScaffoldState extends State<MainScaffold> {
       body: IndexedStack(index: _index, children: _pages),
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: _index,
+        type: BottomNavigationBarType.fixed,
         onTap: (i) => setState(() => _index = i),
         items: const [
           BottomNavigationBarItem(
@@ -223,6 +236,10 @@ class _MainScaffoldState extends State<MainScaffold> {
           BottomNavigationBarItem(
             icon: Icon(Icons.chat_bubble_outline),
             label: '社区',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.favorite_border),
+            label: '关注',
           ),
           BottomNavigationBarItem(
             icon: Icon(Icons.article_outlined),

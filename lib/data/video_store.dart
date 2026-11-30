@@ -16,9 +16,14 @@ import 'video_data.dart';
 /// 视频文件不托管，播放统一走外链跳转。
 class VideoStore extends ChangeNotifier {
   static const String _kUserVideos = 'user_videos';
+  static const String _kLiked = 'video_liked_ids';
+  static const String _kBookmarked = 'video_bookmark_ids';
 
   final List<VideoItem> _userItems = [];
   final List<VideoItem> _remoteItems = [];
+
+  final Set<String> _liked = {};
+  final Set<String> _bookmarked = {};
 
   bool _remote = false;
   String? _lastError;
@@ -26,11 +31,28 @@ class VideoStore extends ChangeNotifier {
   bool get isRemote => _remote;
   String? get lastError => _lastError;
 
-  List<VideoItem> get items => _remote
-      ? List.unmodifiable(_remoteItems)
-      : [..._userItems, ...VideoData.items];
+  /// 全部视频（已合并本机点赞/收藏状态）
+  List<VideoItem> get items {
+    final base = _remote
+        ? List<VideoItem>.from(_remoteItems)
+        : <VideoItem>[..._userItems, ...VideoData.items];
+    return base
+        .map((v) => v.copyWith(
+              liked: _liked.contains(v.id) || v.liked,
+              bookmarked: _bookmarked.contains(v.id) || v.bookmarked,
+            ))
+        .toList();
+  }
 
   Future<void> load() async {
+    final prefs = await SharedPreferences.getInstance();
+    _liked
+      ..clear()
+      ..addAll(prefs.getStringList(_kLiked) ?? const []);
+    _bookmarked
+      ..clear()
+      ..addAll(prefs.getStringList(_kBookmarked) ?? const []);
+
     if (ApiConfig.hasBackend) {
       try {
         await refresh();
@@ -41,7 +63,6 @@ class VideoStore extends ChangeNotifier {
       }
     }
 
-    final prefs = await SharedPreferences.getInstance();
     _userItems.clear();
     final raw = prefs.getString(_kUserVideos);
     if (raw != null && raw.isNotEmpty) {
@@ -59,16 +80,32 @@ class VideoStore extends ChangeNotifier {
   }
 
   Future<void> refresh() async {
-    final data = await ApiClient.instance.get('/api/videos', query: {'limit': 100});
+    final data =
+        await ApiClient.instance.get('/api/videos', query: {'limit': 200});
     final list = (data is Map ? data['items'] as List? : null) ?? const [];
     _remoteItems
       ..clear()
-      ..addAll(list.map((e) => VideoItem.fromJson((e as Map).cast<String, dynamic>())));
+      ..addAll(list
+          .map((e) => VideoItem.fromJson((e as Map).cast<String, dynamic>())));
     _remote = true;
     notifyListeners();
   }
 
-  /// 投稿新视频。
+  VideoItem? byId(String id) {
+    for (final v in items) {
+      if (v.id == id) return v;
+    }
+    return null;
+  }
+
+  /// 沉浸流顺序：按发布时间倒序（新投稿在前），内置条目按原顺序垫后
+  List<VideoItem> feedOrder() => items;
+
+  /// 只看已关注作者的视频
+  List<VideoItem> byAuthors(Set<String> authorIds) =>
+      items.where((v) => authorIds.contains(v.authorId)).toList();
+
+  /// 投稿新视频（含水印、字幕、参数）。
   Future<VideoItem> addVideo({
     required String title,
     required VideoType type,
@@ -78,6 +115,17 @@ class VideoStore extends ChangeNotifier {
     String duration = '--:--',
     String date = '',
     String source = '粉丝投稿',
+    String authorId = '',
+    String authorName = 'Swifties',
+    String authorAvatar = '',
+    String ratio = '9:16',
+    String quality = '1080p',
+    double speed = 1.0,
+    String watermarkText = '',
+    WatermarkPosition watermarkPosition = WatermarkPosition.bottomLeft,
+    double watermarkOpacity = 0.65,
+    double watermarkSize = 14,
+    List<VideoSubtitle> subtitles = const [],
   }) async {
     if (ApiConfig.hasBackend) {
       final data = await ApiClient.instance.post('/api/videos', {
@@ -89,6 +137,17 @@ class VideoStore extends ChangeNotifier {
         'duration': duration.trim(),
         'date': date.trim(),
         'source': source.trim(),
+        'authorId': authorId,
+        'authorName': authorName,
+        'authorAvatar': authorAvatar,
+        'ratio': ratio,
+        'quality': quality,
+        'speed': speed,
+        'watermarkText': watermarkText.trim(),
+        'watermarkPosition': watermarkPosition.name,
+        'watermarkOpacity': watermarkOpacity,
+        'watermarkSize': watermarkSize,
+        'subtitles': subtitles.map((e) => e.toJson()).toList(),
       });
       final item = VideoItem.fromJson((data as Map).cast<String, dynamic>());
       _remoteItems.insert(0, item);
@@ -110,12 +169,65 @@ class VideoStore extends ChangeNotifier {
       duration: duration.trim().isEmpty ? '--:--' : duration.trim(),
       date: date.trim().isEmpty ? now.year.toString() : date.trim(),
       source: source.trim().isEmpty ? '粉丝投稿' : source.trim(),
+      authorId: authorId,
+      authorName: authorName,
+      authorAvatar: authorAvatar,
+      ratio: ratio,
+      quality: quality,
+      speed: speed,
+      watermarkText: watermarkText.trim(),
+      watermarkPosition: watermarkPosition,
+      watermarkOpacity: watermarkOpacity,
+      watermarkSize: watermarkSize,
+      subtitles: subtitles,
     );
     _userItems.insert(0, item);
     await _persist();
     notifyListeners();
     return item;
   }
+
+  /// 点赞 / 取消点赞，返回最新状态
+  Future<bool> toggleLike(String id) async {
+    final on = !_liked.contains(id);
+    if (on) {
+      _liked.add(id);
+    } else {
+      _liked.remove(id);
+    }
+    notifyListeners();
+    await _persistFlags();
+    if (ApiConfig.hasBackend) {
+      // 失败不阻断交互，下一次刷新会以服务端为准
+      try {
+        await ApiClient.instance
+            .post('/api/videos/$id/like', {'liked': on});
+      } catch (e) {
+        debugPrint('[VideoStore] 点赞同步失败：$e');
+      }
+    }
+    return on;
+  }
+
+  /// 收藏 / 取消收藏
+  Future<bool> toggleBookmark(String id) async {
+    final on = !_bookmarked.contains(id);
+    if (on) {
+      _bookmarked.add(id);
+    } else {
+      _bookmarked.remove(id);
+    }
+    notifyListeners();
+    await _persistFlags();
+    return on;
+  }
+
+  bool isLiked(String id) => _liked.contains(id);
+  bool isBookmarked(String id) => _bookmarked.contains(id);
+
+  /// 计数展示：已点赞时 +1，给用户即时反馈
+  int likeCountOf(VideoItem v) =>
+      v.likes + (isLiked(v.id) && !v.liked ? 1 : 0);
 
   /// 全部话题（按出现顺序去重）
   List<String> topics() {
@@ -146,5 +258,11 @@ class VideoStore extends ChangeNotifier {
         jsonEncode(_userItems.map((e) => e.toJson()).toList()),
       ),
     );
+  }
+
+  Future<void> _persistFlags() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(_kLiked, _liked.toList());
+    await prefs.setStringList(_kBookmarked, _bookmarked.toList());
   }
 }
