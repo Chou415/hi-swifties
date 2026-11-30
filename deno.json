@@ -1,0 +1,5 @@
+{
+  "tasks": {
+    "api": "deno run --unstable-kv --allow-net --allow-env --allow-read --allow-write server-deno/main.ts"
+  }
+}
