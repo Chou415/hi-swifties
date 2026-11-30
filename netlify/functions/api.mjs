@@ -6,5 +6,5 @@ export default async function (req) {
 }
 
 export const config = {
-  path: ["/api/*", "/auth/*", "/uploads/*", "/health"],
+  path: ["/api/*", "/auth/*", "/uploads/*", "/health", "/admin/*"],
 };
