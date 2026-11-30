@@ -154,7 +154,7 @@ export async function handle(req) {
       if (!inviteCode) return json(400, { message: "还需要内测邀请码" });
       slot = db.invites.find((i) => i.code === inviteCode);
       if (!slot) return json(400, { message: "邀请码不正确，请核对后重输" });
-      if (slot.usedBy) return json(400, { message: "这个邀请码已经被用过了" });
+      if (slot.usedBy && !slot.reusable) return json(400, { message: "这个邀请码已经被用过了" });
     }
 
     const salt = [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -170,7 +170,7 @@ export async function handle(req) {
       createdAt: new Date().toISOString(),
       inviteCode: slot ? slot.code : null,
     };
-    if (slot) {
+    if (slot && !slot.reusable) {
       slot.usedBy = user.id;
       slot.usedAt = new Date().toISOString();
     }
@@ -622,6 +622,25 @@ export async function handle(req) {
     db.surveys = (db.surveys || []).filter((s) => s.group === "android" || s.group === "ios");
     await saveDb();
     return json(200, { ok: true, removed: before - db.surveys.length, left: db.surveys.length });
+  }
+
+  // 站长专用码：可重复注册，不占用内测名额
+  if (route === "/admin/invite/add" && req.method === "POST") {
+    if ((url.searchParams.get("key") || "") !== SURVEY_KEY) return json(403, { message: "无权访问" });
+    const body = await readBody(req);
+    const code = String(body.code || "").trim().toUpperCase();
+    if (!code) return json(400, { message: "缺少 code" });
+    if (db.invites.some((i) => i.code === code)) return json(409, { message: "这个码已经在库里了" });
+    db.invites.push({
+      code,
+      group: body.group || "owner",
+      reusable: body.reusable !== false,
+      note: body.note || "站长专用",
+      usedBy: null,
+      usedAt: null,
+    });
+    await saveDb();
+    return json(200, { ok: true, code, total: db.invites.length });
   }
 
   if (route === "/admin/import" && req.method === "POST") {

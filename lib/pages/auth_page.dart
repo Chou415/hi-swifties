@@ -24,6 +24,22 @@ class _AuthPageState extends State<AuthPage> {
   bool _busy = false;
   String? _error;
 
+  /// 站长版（编译期 --dart-define=OWNER_CODE=...）内置一个可重复使用的码，
+  /// 注册时不消耗 61 个内测名额中的任何一个。
+  static const String _ownerCode =
+      String.fromEnvironment('OWNER_CODE', defaultValue: '');
+
+  bool get _isOwnerBuild => _ownerCode.isNotEmpty;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_isOwnerBuild) {
+      _isRegister = true;
+      _inviteController.text = _ownerCode;
+    }
+  }
+
   @override
   void dispose() {
     _emailController.dispose();
@@ -176,6 +192,7 @@ class _AuthPageState extends State<AuthPage> {
                   const SizedBox(height: AppSpacing.gapSmall),
                   TextFormField(
                     controller: _inviteController,
+                    readOnly: _isOwnerBuild,
                     textCapitalization: TextCapitalization.characters,
                     decoration: const InputDecoration(
                       labelText: '内测邀请码',

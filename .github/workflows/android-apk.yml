@@ -55,11 +55,21 @@ jobs:
           flutter build apk --release
           --dart-define=API_BASE_URL=${{ vars.API_BASE_URL || 'https://hi-swifties.netlify.app' }}
 
+      # 站长版：内置可重复使用的主理人码，注册不消耗 61 个内测名额
+      - name: Keep public APK
+        run: cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/HiSwifties-public.apk
+
+      - name: Build APK (owner)
+        run: >-
+          flutter build apk --release
+          --dart-define=API_BASE_URL=${{ vars.API_BASE_URL || 'https://hi-swifties.netlify.app' }}
+          --dart-define=OWNER_CODE=A-OWNER-01
+
       - name: Collect APK
         run: |
           ls -lh build/app/outputs/flutter-apk/
           cp build/app/outputs/flutter-apk/app-release.apk \
-             build/app/outputs/flutter-apk/HiSwifties-${{ github.run_number }}.apk
+             build/app/outputs/flutter-apk/HiSwifties-owner-${{ github.run_number }}.apk
 
       # 推到 apk-dist 分支，方便直接从仓库取安装包（不依赖登录下载 artifact）
       - name: Publish APK to apk-dist branch
@@ -68,8 +78,9 @@ jobs:
           git init -b apk-dist
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          cp HiSwifties-${{ github.run_number }}.apk app-latest.apk
-          git add app-latest.apk
+          cp HiSwifties-public.apk app-latest.apk
+          cp HiSwifties-owner-${{ github.run_number }}.apk app-owner.apk
+          git add app-latest.apk app-owner.apk
           git commit -m "APK build ${{ github.run_number }} (${GITHUB_SHA::7})"
           git push -f "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:apk-dist
         env:
