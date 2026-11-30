@@ -528,7 +528,7 @@ export async function handle(req) {
 
   if (route === "/api/survey/summary" && req.method === "GET") {
     if ((url.searchParams.get("key") || "") !== SURVEY_KEY) return json(403, { message: "无权访问" });
-    const list = db.surveys || [];
+    const list = (db.surveys || []).filter((s) => s.group === "android" || s.group === "ios");
     const byGroup = (g) => {
       const total = db.invites.filter((i) => i.group === g).length;
       return {
@@ -550,7 +550,7 @@ export async function handle(req) {
 
   if (route === "/api/survey/export" && req.method === "GET") {
     if ((url.searchParams.get("key") || "") !== SURVEY_KEY) return json(403, { message: "无权访问" });
-    const list = db.surveys || [];
+    const list = (db.surveys || []).filter((s) => s.group === "android" || s.group === "ios");
     const esc = (v) => `"${String(v == null ? "" : v).replace(/"/g, '""')}"`;
     const head = ["邀请码", "平台", "昵称", "机型", "评分", "喜欢的功能", "遇到的问题", "想说的话", "联系方式", "继续参与", "已注册", "提交时间"];
     const rows = [head.map(esc).join(",")];
@@ -574,6 +574,15 @@ export async function handle(req) {
         "Cache-Control": "no-store",
       },
     });
+  }
+
+
+  if (route === "/admin/survey/prune" && req.method === "POST") {
+    if ((url.searchParams.get("key") || "") !== SURVEY_KEY) return json(403, { message: "无权访问" });
+    const before = (db.surveys || []).length;
+    db.surveys = (db.surveys || []).filter((s) => s.group === "android" || s.group === "ios");
+    await saveDb();
+    return json(200, { ok: true, removed: before - db.surveys.length, left: db.surveys.length });
   }
 
   if (route === "/admin/import" && req.method === "POST") {
