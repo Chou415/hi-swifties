@@ -518,6 +518,28 @@ async function handle(req: Request): Promise<Response> {
     });
   }
 
+  // ——— 首次数据迁移：空库时允许一次性导入（已有数据则拒绝）———
+  if (route === "/admin/import" && req.method === "POST") {
+    const forceKey = url.searchParams.get("key") || "";
+    const adminKey = Deno.env.get("ADMIN_KEY") || "";
+    const forced = !!adminKey && forceKey === adminKey;
+    if (!forced && (db.users.length > 0 || db.invites.length > 0)) {
+      return sendJson(409, { message: "库里已有数据，拒绝覆盖" });
+    }
+    const body = await readBody(req);
+    if (!body || typeof body !== "object" || !Array.isArray(body.users)) {
+      return sendJson(400, { message: "数据格式不对" });
+    }
+    db = Object.assign(structuredClone(EMPTY), body);
+    await saveDb();
+    return sendJson(200, {
+      ok: true,
+      users: db.users.length,
+      posts: db.posts.length,
+      invites: db.invites.length,
+    });
+  }
+
   if (route === "/health") {
     return sendJson(200, { ok: true, users: db.users.length, posts: db.posts.length, videos: db.videos.length });
   }
