@@ -210,7 +210,7 @@ class _SplashPageState extends State<SplashPage> with TickerProviderStateMixin {
                           ],
                         ),
                       ),
-                      const SizedBox(height: AppSpacing.gapLarge),
+                      const SizedBox(height: 24),
                       _SoundWave(controller: _waveController),
                       const SizedBox(height: AppSpacing.gapMedium),
                       Text(
