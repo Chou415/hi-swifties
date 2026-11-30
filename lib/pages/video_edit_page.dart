@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../data/auth_api.dart';
+import '../data/video_upload.dart';
 import '../main.dart';
 import '../models/video_item.dart';
 import '../services/native_bridge.dart';
@@ -37,6 +38,9 @@ class _VideoEditPageState extends State<VideoEditPage> {
   VideoType _type = VideoType.live;
   String? _coverPath;
   String? _videoPath; // 相册选中的视频本地路径
+  String? _remoteUrl; // 传上云端后的公网直链
+  bool _uploading = false;
+  double _uploadProgress = 0;
   bool _busy = false;
 
   String _ratio = '9:16';
@@ -77,9 +81,43 @@ class _VideoEditPageState extends State<VideoEditPage> {
     if (path == null || !mounted) return;
     setState(() {
       _videoPath = path;
+      _remoteUrl = null;
+      _uploadProgress = 0;
       _urlController.text = path;
     });
-    _toast(_coverPath == null ? '已选视频，再挑一张封面就能发布' : '已选视频');
+    await _uploadVideo();
+  }
+
+  /// 选完就传：本地路径别人打不开，只有云端直链才能被其他粉丝看见、才能内播。
+  Future<void> _uploadVideo() async {
+    final path = _videoPath;
+    if (path == null || path.isEmpty || _uploading) return;
+    setState(() {
+      _uploading = true;
+      _uploadProgress = 0;
+    });
+    try {
+      final url = await VideoUploader.upload(
+        path,
+        onProgress: (v) {
+          if (!mounted) return;
+          setState(() => _uploadProgress = v.clamp(0.0, 1.0).toDouble());
+        },
+      );
+      if (!mounted) return;
+      setState(() {
+        _remoteUrl = url;
+        _urlController.text = url;
+        _uploadProgress = 1;
+      });
+      _toast('传好了，点右上角「发布」');
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _uploadProgress = 0);
+      _toast('$e');
+    } finally {
+      if (mounted) setState(() => _uploading = false);
+    }
   }
 
   void _toast(String msg) {
@@ -124,6 +162,10 @@ class _VideoEditPageState extends State<VideoEditPage> {
   }
 
   Future<void> _submit() async {
+    if (_uploading) {
+      _toast('视频还在传，等进度条走完再发布');
+      return;
+    }
     if (!_formKey.currentState!.validate()) return;
     final provider = ListenableProvider.of(context);
     setState(() => _busy = true);
@@ -139,9 +181,11 @@ class _VideoEditPageState extends State<VideoEditPage> {
         title: _titleController.text,
         type: _type,
         description: _descController.text,
-        url: (_videoPath != null && _videoPath!.isNotEmpty)
-            ? _videoPath!
-            : _urlController.text,
+        url: (_remoteUrl != null && _remoteUrl!.isNotEmpty)
+            ? _remoteUrl!
+            : ((_videoPath != null && _videoPath!.isNotEmpty)
+                ? _videoPath!
+                : _urlController.text),
         coverAsset: cover ?? '',
         duration: _durationController.text,
         authorId: provider.auth.currentAccount?.email ?? '',
@@ -356,7 +400,9 @@ class _VideoEditPageState extends State<VideoEditPage> {
                           : Icons.check_circle_outline,
                       size: 17,
                     ),
-                    label: Text(_videoPath == null ? '从相册选视频' : '已选视频'),
+                    label: Text(_videoPath == null
+                        ? '从相册选视频'
+                        : (_uploading ? '上传中…' : '已选视频')),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: const Color(0xFFE5636E),
                       side: const BorderSide(color: Color(0x33E5636E)),
@@ -368,12 +414,33 @@ class _VideoEditPageState extends State<VideoEditPage> {
                 ),
               ],
             ),
+            if (_uploading || _remoteUrl != null) ...[
+              const SizedBox(height: 10),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: LinearProgressIndicator(
+                  value: _remoteUrl != null ? 1.0 : _uploadProgress,
+                  minHeight: 5,
+                  backgroundColor: const Color(0x22E5636E),
+                  color: const Color(0xFFE5636E),
+                ),
+              ),
+              const SizedBox(height: 5),
+              Text(
+                _remoteUrl != null
+                    ? '已上传到云端 · 别人也能看了'
+                    : '正在上传 ${(_uploadProgress * 100).toStringAsFixed(0)}% · 别切走',
+                style: AppTextStyles.captionStyle(context),
+              ),
+            ],
             const SizedBox(height: 6),
             Center(
               child: Text(
                 _videoPath == null
                     ? '也可以只填外链，点画面换封面'
-                    : '视频来自相册 · 封面可另选，水印与字幕会叠在画面预览上',
+                    : (_remoteUrl != null
+                        ? '视频来自相册 · 已传云端，封面可另选'
+                        : '视频来自相册 · 上传没成功，可重新选一次'),
                 textAlign: TextAlign.center,
                 style: AppTextStyles.captionStyle(context),
               ),

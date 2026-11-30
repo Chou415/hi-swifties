@@ -315,6 +315,18 @@ export async function handle(req) {
   }
 
   // ——— 视频 ———
+  // —— 视频直传 GitHub Releases：给已登录用户下发上传凭据 ——
+  // token 存在服务端环境变量里，不进 APK；用户拿不到就不用登录。
+  if (route === "/api/video/upload-config" && req.method === "GET") {
+    const viewer = currentUser(req);
+    if (!viewer) return json(401, { message: "先登录再上传视频" });
+    const ghToken = String(process.env.GH_MEDIA_TOKEN || "").trim();
+    const repo = String(process.env.GH_MEDIA_REPO || "Chou415/hi-swifties-media").trim();
+    const tag = String(process.env.GH_MEDIA_TAG || "videos").trim();
+    if (!ghToken) return json(503, { message: "站内视频上传还没开通，先用直链投稿" });
+    return json(200, { repo, tag, token: ghToken });
+  }
+
   if (route === "/api/videos" && req.method === "GET") {
     const limit = Number(url.searchParams.get("limit") || 200);
     const viewer = currentUser(req);
