@@ -12,12 +12,13 @@
     --paper:#FDF6F7; --ink:#3E2B2E; --muted:#8E6E74; --line:#F3E0E3;
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{max-width:100%;overflow-x:hidden}
   body{
     margin:0;background:var(--paper);color:var(--ink);overflow-x:hidden;
     font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
     font-size:16px;line-height:1.65;padding-bottom:32px;
   }
-  .wrap{max-width:520px;margin:0 auto;padding:0 18px}
+  .wrap{width:100%;max-width:520px;margin:0 auto;padding:0 18px}
   .hero{
     background:linear-gradient(120deg,var(--coral) 0%,var(--orange) 32%,var(--peach) 58%,var(--sakura) 80%,var(--lilac) 100%);
     color:#fff;padding:34px 22px 30px;border-radius:0 0 26px 26px;
@@ -30,7 +31,7 @@
   }
   .hero p{margin:0;font-size:13.5px;opacity:.95}
   .card{
-    background:#fff;border-radius:18px;padding:20px 18px;margin-top:16px;
+    width:100%;max-width:100%;overflow:hidden;background:#fff;border-radius:18px;padding:20px 18px;margin-top:16px;
     box-shadow:0 6px 20px rgba(197,120,130,.08);
   }
   .field{margin-bottom:22px}
