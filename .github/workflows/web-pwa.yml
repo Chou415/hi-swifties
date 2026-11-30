@@ -13,7 +13,7 @@ on:
     branches: [main, master]
 
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
 
@@ -61,6 +61,19 @@ jobs:
         uses: actions/upload-pages-artifact@v3
         with:
           path: build/web
+
+      # 把编译产物推到 web-dist 分支，便于直接取用/自行托管
+      - name: Publish to web-dist branch
+        run: |
+          cd build/web
+          git init -b web-dist
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "web dist ${GITHUB_SHA}"
+          git push -f "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:web-dist
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   deploy-pages:
     needs: build-web
