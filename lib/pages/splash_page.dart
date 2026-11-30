@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -8,7 +7,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import 'auth_page.dart';
 
-/// 启动页：品牌渐变 + 「Hi, Swifties」淡入 + 手写体签名打字机 + 声波
+/// 启动页：品牌渐变 + 「Hi, Swifties」淡入 + 手写签名逐行浮现并掠过一点光
 class SplashPage extends StatefulWidget {
   const SplashPage({super.key});
 
@@ -17,64 +16,30 @@ class SplashPage extends StatefulWidget {
 }
 
 class _SplashPageState extends State<SplashPage> with TickerProviderStateMixin {
-  late final AnimationController _waveController;
-  late final AnimationController _introController;
-  late final Animation<double> _titleFade;
-  late final Animation<double> _titleRise;
+  /// 声波循环
+  late final AnimationController _wave;
 
-  Timer? _typer;
-  int _typed = 0;
+  /// 主时间轴：0 标题 → 0.65 手写浮现 → 1.9 光泽扫过 → 3.6 进 App
+  late final AnimationController _seq;
 
-  /// 手写签名，按行拆分做逐字打字（打完上一行接着打下一行）
-  static const List<String> _lines = [
-    'Long live all the magic',
-    'we made',
-  ];
-  static const String _heart = '♡';
-
-  int get _allChars =>
-      _lines.fold<int>(0, (sum, l) => sum + l.length) + _heart.length;
+  static const int _seqMs = 3800;
 
   @override
   void initState() {
     super.initState();
-    _waveController = AnimationController(
+    _wave = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1400),
     )..repeat();
-    _introController = AnimationController(
+    _seq = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 700),
-    );
-    _titleFade = CurvedAnimation(parent: _introController, curve: Curves.easeOut);
-    _titleRise = Tween<double>(begin: 18, end: 0).animate(
-      CurvedAnimation(parent: _introController, curve: Curves.easeOutCubic),
-    );
-    _introController.forward();
-
-    // 标题站稳之后开始逐字打出签名
-    Future.delayed(const Duration(milliseconds: 520), () {
-      if (!mounted) return;
-      _startTyping();
-    });
-    _goHome();
+      duration: const Duration(milliseconds: _seqMs),
+    )..forward();
+    _goNext();
   }
 
-  void _startTyping() {
-    _typer?.cancel();
-    _typer = Timer.periodic(const Duration(milliseconds: 58), (timer) {
-      if (!mounted) {
-        timer.cancel();
-        return;
-      }
-      setState(() => _typed++);
-      if (_typed >= _allChars) timer.cancel();
-    });
-  }
-
-  Future<void> _goHome() async {
-    // 等签名打完，再留一点呼吸时间，不让用户干等太久
-    await Future.delayed(const Duration(milliseconds: 3400));
+  Future<void> _goNext() async {
+    await Future.delayed(const Duration(milliseconds: _seqMs));
     if (!mounted) return;
     final auth = ListenableProvider.of(context).auth;
     Navigator.of(context).pushReplacement(
@@ -87,53 +52,21 @@ class _SplashPageState extends State<SplashPage> with TickerProviderStateMixin {
 
   @override
   void dispose() {
-    _typer?.cancel();
-    _waveController.dispose();
-    _introController.dispose();
+    _wave.dispose();
+    _seq.dispose();
     super.dispose();
   }
 
-  /// 第 [index] 行已打出的部分
-  String _lineAt(int index) {
-    var remaining = _typed;
-    for (var i = 0; i < _lines.length; i++) {
-      final line = _lines[i];
-      if (remaining <= 0) return '';
-      if (remaining >= line.length) {
-        if (i == index) return line;
-        remaining -= line.length;
-        continue;
-      }
-      if (i == index) return line.substring(0, remaining);
-      remaining -= line.length;
-    }
-    return '';
+  /// 把时间轴换算成某一段的 0~1 进度
+  double _phase(double fromMs, double spanMs) {
+    final ms = _seq.value * _seqMs;
+    return ((ms - fromMs) / spanMs).clamp(0.0, 1.0);
   }
 
-  /// 光标应落在当前正在打的那一行
-  bool _isCaretLine(int index) {
-    var consumed = _lines.fold<int>(0, (sum, l) => sum + l.length);
-    if (_typed >= consumed) return false;
-    var acc = 0;
-    for (var i = 0; i < _lines.length; i++) {
-      acc += _lines[i].length;
-      if (_typed <= acc) return i == index;
-    }
-    return false;
-  }
-
-  bool get _heartVisible => _typed >= _allChars;
+  double _ease(double v) => Curves.easeOutCubic.transform(v.clamp(0.0, 1.0));
 
   @override
   Widget build(BuildContext context) {
-    const handStyle = TextStyle(
-      fontFamily: 'Handwritten',
-      fontSize: 30,
-      height: 1.35,
-      color: Color(0xFFFFF1EC),
-      letterSpacing: 0.6,
-    );
-
     return Scaffold(
       body: Container(
         decoration: const BoxDecoration(
@@ -145,7 +78,6 @@ class _SplashPageState extends State<SplashPage> with TickerProviderStateMixin {
         ),
         child: Stack(
           children: [
-            // 柔光，避免大面积纯色显得空
             Positioned(
               top: -120,
               right: -90,
@@ -162,64 +94,45 @@ class _SplashPageState extends State<SplashPage> with TickerProviderStateMixin {
             SafeArea(
               child: Center(
                 child: AnimatedBuilder(
-                  animation: _introController,
-                  builder: (context, child) {
+                  animation: _seq,
+                  builder: (context, _) {
+                    final intro = _ease(_phase(0, 650));
+                    final reveal = _phase(650, 1350);
+                    final glint = _phase(1900, 1050);
                     return Opacity(
-                      opacity: _titleFade.value,
+                      opacity: intro,
                       child: Transform.translate(
-                        offset: Offset(0, _titleRise.value),
-                        child: child,
-                      ),
-                    );
-                  },
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const Text(
-                        'Hi, Swifties',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 36,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 1.2,
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.gapMedium),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 34),
+                        offset: Offset(0, 18 * (1 - intro)),
                         child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            for (var i = 0; i < _lines.length; i++)
-                              _HandwrittenLine(
-                                text: _lineAt(i),
-                                style: handStyle,
-                                showCaret: _typed > 0 && _isCaretLine(i),
-                                caretBlink: _waveController,
+                            const Text(
+                              'Hi, Swifties',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 36,
+                                fontWeight: FontWeight.bold,
+                                letterSpacing: 1.2,
                               ),
-                            AnimatedOpacity(
-                              opacity: _heartVisible ? 1 : 0,
-                              duration: const Duration(milliseconds: 400),
-                              child: Text(
-                                _heart,
-                                style: handStyle.copyWith(
-                                  fontSize: 24,
-                                  color: const Color(0xFFFFD9DE),
-                                ),
-                              ),
+                            ),
+                            const SizedBox(height: AppSpacing.gapMedium),
+                            _HandwrittenSignature(
+                              reveal: _ease(reveal),
+                              glint: glint,
+                            ),
+                            const SizedBox(height: 22),
+                            _SoundWave(controller: _wave),
+                            const SizedBox(height: AppSpacing.gapMedium),
+                            Text(
+                              '2006 – 2026 · More Than Music',
+                              style: AppTextStyles.captionStyle(context)
+                                  .copyWith(color: Colors.white70),
                             ),
                           ],
                         ),
                       ),
-                      const SizedBox(height: 24),
-                      _SoundWave(controller: _waveController),
-                      const SizedBox(height: AppSpacing.gapMedium),
-                      Text(
-                        '2006 – 2026 · More Than Music',
-                        style: AppTextStyles.captionStyle(context)
-                            .copyWith(color: Colors.white70),
-                      ),
-                    ],
-                  ),
+                    );
+                  },
                 ),
               ),
             ),
@@ -230,57 +143,144 @@ class _SplashPageState extends State<SplashPage> with TickerProviderStateMixin {
   }
 }
 
-/// 单行手写文字 + 行尾光标，光标紧贴最后一个字符
-class _HandwrittenLine extends StatelessWidget {
-  final String text;
-  final TextStyle style;
-  final bool showCaret;
-  final AnimationController caretBlink;
+/// 手写签名：自上而下逐行浮现，浮现完成后有一道微光斜掠过笔画
+class _HandwrittenSignature extends StatelessWidget {
+  /// 0~1：笔迹浮现进度
+  final double reveal;
 
-  const _HandwrittenLine({
-    required this.text,
-    required this.style,
-    required this.showCaret,
-    required this.caretBlink,
-  });
+  /// 0~1：高光带横掠进度
+  final double glint;
+
+  const _HandwrittenSignature({required this.reveal, required this.glint});
+
+  static const double _w = 286;
+  static const double _h = _w * 544 / 916;
 
   @override
   Widget build(BuildContext context) {
-    // 固定行高，避免空行时布局跳动
+    Widget handwriting() => Image.asset(
+          'assets/handwriting/long_live_handwriting.png',
+          width: _w,
+          height: _h,
+          fit: BoxFit.contain,
+          filterQuality: FilterQuality.high,
+          errorBuilder: (_, __, ___) => const SizedBox(width: _w, height: _h),
+        );
+
+    // 顶部先露、底部留柔边；reveal=0 时整幅不可见
+    const edge = 0.20;
+    final end = (reveal * (1 + edge)).clamp(0.0, 1.0);
+    final start = (end - edge).clamp(0.0, 1.0);
+
     return SizedBox(
-      height: 41,
-      child: FittedBox(
-      fit: BoxFit.scaleDown,
-      child: Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        Text(text, style: style, textAlign: TextAlign.center),
-        if (showCaret)
-          AnimatedBuilder(
-            animation: caretBlink,
-            builder: (context, _) {
-              final v = (math.sin(caretBlink.value * 2 * math.pi) + 1) / 2;
-              return Opacity(
-                opacity: 0.25 + 0.75 * v,
-                child: Container(
-                  width: 2.4,
-                  height: 26,
-                  margin: const EdgeInsets.only(left: 2, bottom: 5),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFFD9DE),
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              );
-            },
+      width: _w,
+      height: _h,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          // 1. 逐行浮现：用竖直渐变把还没“写到”的部分裁掉
+          ShaderMask(
+            shaderCallback: (rect) => LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: const [Colors.white, Colors.white, Colors.transparent],
+              stops: [0.0, start, end],
+            ).createShader(rect),
+            blendMode: BlendMode.dstIn,
+            child: handwriting(),
           ),
-      ],
-      ),
+          // 2. 微光扫过：只作用在笔画上（srcATop 沿用手写图的不透明度）
+          if (glint > 0 && glint < 1)
+            ShaderMask(
+              shaderCallback: (rect) => LinearGradient(
+                begin: Alignment(-1.6 + 3.2 * glint, -1),
+                end: Alignment(-0.6 + 3.2 * glint, 1),
+                colors: const [
+                  Colors.transparent,
+                  Color(0xFFFFF6F2),
+                  Color(0xFFFFFFFF),
+                  Color(0xFFFFF6F2),
+                  Colors.transparent,
+                ],
+                stops: const [0.0, 0.34, 0.5, 0.66, 1.0],
+              ).createShader(rect),
+              blendMode: BlendMode.srcATop,
+              child: handwriting(),
+            ),
+          // 3. 笔迹里的小星点
+          Positioned.fill(
+            child: CustomPaint(
+              painter: _SparklePainter(progress: reveal, glint: glint),
+            ),
+          ),
+        ],
       ),
     );
   }
+}
+
+/// 星星点点的闪光：出现在笔画周围，各自错开淡入淡出
+class _SparklePainter extends CustomPainter {
+  final double progress;
+  final double glint;
+
+  _SparklePainter({required this.progress, required this.glint});
+
+  /// 位置（相对画布 0~1）、大小、起始进度、持续进度
+  static const List<List<double>> _spots = [
+    [0.10, 0.20, 7.0, 0.30, 0.30],
+    [0.88, 0.12, 5.0, 0.45, 0.26],
+    [0.30, 0.88, 6.0, 0.60, 0.28],
+    [0.74, 0.66, 4.5, 0.72, 0.24],
+    [0.50, 0.02, 5.5, 0.86, 0.26],
+    [0.20, 0.52, 4.0, 0.96, 0.22],
+  ];
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    for (final s in _spots) {
+      final start = s[3];
+      final span = s[4];
+      final t = (progress - start) / span;
+      if (t <= 0 || t >= 1) continue;
+      final k = math.sin(t * math.pi); // 0→1→0
+      final r = s[2] * (0.55 + 0.45 * k);
+      final c = Offset(s[0] * size.width, s[1] * size.height);
+      _drawStar(canvas, c, r, k);
+    }
+  }
+
+  void _drawStar(Canvas canvas, Offset c, double r, double strength) {
+    // 柔光底
+    final halo = Paint()
+      ..shader = RadialGradient(
+        colors: [
+          Color.fromRGBO(255, 246, 242, 0.55 * strength),
+          Color.fromRGBO(255, 226, 232, 0.0),
+        ],
+      ).createShader(Rect.fromCircle(center: c, radius: r * 2.6));
+    canvas.drawCircle(c, r * 2.6, halo);
+
+    final ray = Path()
+      ..moveTo(0, -r)
+      ..quadraticBezierTo(r * 0.12, -r * 0.12, 0, 0)
+      ..quadraticBezierTo(-r * 0.12, -r * 0.12, 0, -r);
+    final p = Paint()
+      ..color = Color.fromRGBO(255, 250, 247, 0.95 * strength)
+      ..maskFilter = MaskFilter.blur(BlurStyle.normal, r * 0.10);
+    for (var i = 0; i < 4; i++) {
+      canvas.save();
+      canvas.translate(c.dx, c.dy);
+      canvas.rotate(i * math.pi / 2);
+      canvas.drawPath(ray, p);
+      canvas.restore();
+    }
+    canvas.drawCircle(c, r * 0.16, p);
+  }
+
+  @override
+  bool shouldRepaint(_SparklePainter old) =>
+      old.progress != progress || old.glint != glint;
 }
 
 class _Glow extends StatelessWidget {
@@ -297,9 +297,7 @@ class _Glow extends StatelessWidget {
         height: size,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          gradient: RadialGradient(
-            colors: [color, color.withOpacity(0)],
-          ),
+          gradient: RadialGradient(colors: [color, color.withOpacity(0)]),
         ),
       ),
     );
@@ -319,7 +317,7 @@ class _SoundWave extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: 60,
+      height: 52,
       child: AnimatedBuilder(
         animation: controller,
         builder: (context, _) {

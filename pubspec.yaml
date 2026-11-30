@@ -36,6 +36,7 @@ flutter:
     - assets/posts/
     - assets/avatars/
     - assets/news/
+    - assets/handwriting/
   # 手写体：Caveat（SIL OFL 1.1），用于开屏页签名打字机效果
   fonts:
     - family: Handwritten
