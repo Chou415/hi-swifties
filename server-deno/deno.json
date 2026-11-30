@@ -1,0 +1,9 @@
+{
+  "tasks": {
+    "start": "deno run --unstable-kv --allow-net --allow-env --allow-read --allow-write main.ts"
+  },
+  "deploy": {
+    "project": "hi-swifties",
+    "entrypoint": "main.ts"
+  }
+}
