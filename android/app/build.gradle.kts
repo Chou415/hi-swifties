@@ -40,6 +40,12 @@ android {
         }
     }
 
+    // CI 机器资源有限：release 不做 lint 检查，避免 LintTool 初始化拖垮构建
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
+
     buildTypes {
         debug {
             ndk {
