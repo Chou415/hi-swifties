@@ -343,24 +343,25 @@ class HandwrittenTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ShaderMask(
-      shaderCallback: (rect) => const LinearGradient(
-        colors: [Color(0xFFE85A6B), Color(0xFFD066B8)],
-      ).createShader(rect),
-      // 手写字形会超出文本框，留出内边距，避免被绘制区域裁掉顶部
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 5),
-        child: Text(
+    // 用文字前景渐变代替 ShaderMask：ShaderMask 的图层按文本布局裁剪，
+    // 手写字形比行高高，顶部会被切掉。
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final w = constraints.maxWidth.isFinite ? constraints.maxWidth : 320.0;
+        final shader = const LinearGradient(
+          colors: [Color(0xFFE85A6B), Color(0xFFD066B8)],
+        ).createShader(Rect.fromLTWH(0, 0, w, size * 1.9));
+        return Text(
           text,
           style: TextStyle(
             fontFamily: 'Handwritten',
             fontSize: size,
-            height: 1.3,
-            color: Colors.white,
+            height: 1.35,
             fontWeight: FontWeight.w600,
+            foreground: Paint()..shader = shader,
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }

@@ -80,9 +80,13 @@ class _AuthPageState extends State<AuthPage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Scaffold(
+      backgroundColor: AppColors.pageBg,
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(AppSpacing.paddingPage),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 460),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(AppSpacing.paddingPage),
           child: Form(
             key: _formKey,
             child: Column(
@@ -193,6 +197,8 @@ class _AuthPageState extends State<AuthPage> {
                 ),
               ],
             ),
+          ),
+        ),
           ),
         ),
       ),
