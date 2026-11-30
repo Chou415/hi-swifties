@@ -13,7 +13,7 @@
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   body{
-    margin:0;background:var(--paper);color:var(--ink);
+    margin:0;background:var(--paper);color:var(--ink);overflow-x:hidden;
     font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
     font-size:16px;line-height:1.65;padding-bottom:32px;
   }
@@ -48,12 +48,13 @@
   textarea{resize:vertical;min-height:88px;line-height:1.6}
   .code-input{letter-spacing:.14em;font-weight:600;text-transform:uppercase;font-size:17px}
 
-  .stars{display:flex;gap:8px}
+  .stars{display:flex;gap:7px}
   .star{
-    flex:1;border:1px solid var(--line);background:#FFFCFC;border-radius:12px;
-    padding:11px 0;text-align:center;cursor:pointer;transition:all .16s;font-size:15px;color:var(--muted);
+    flex:1;min-width:0;border:1px solid var(--line);background:#FFFCFC;border-radius:12px;
+    padding:12px 0;text-align:center;cursor:pointer;transition:all .16s;font-size:19px;color:#D9BFC4;font-weight:600;
   }
-  .star b{display:block;font-size:18px;line-height:1.2;color:#D9BFC4;transition:all .16s}
+  .stars .star{line-height:1.1}
+  .scale{display:flex;justify-content:space-between;font-size:11.5px;color:#B79CA1;margin-top:7px}
   .star.on{border-color:var(--red);background:linear-gradient(160deg,#FFF1F2,#FFE7EC);color:var(--deep)}
   .star.on b{color:var(--red);transform:scale(1.06)}
 
@@ -125,12 +126,13 @@
     <div class="field">
       <label class="q">整体体验打几分<span class="req">*</span></label>
       <div class="stars" id="stars">
-        <div class="star" data-v="1"><b>1</b>难用</div>
-        <div class="star" data-v="2"><b>2</b></div>
-        <div class="star" data-v="3"><b>3</b>一般</div>
-        <div class="star" data-v="4"><b>4</b></div>
-        <div class="star" data-v="5"><b>5</b>很好</div>
+        <div class="star" data-v="1">1</div>
+        <div class="star" data-v="2">2</div>
+        <div class="star" data-v="3">3</div>
+        <div class="star" data-v="4">4</div>
+        <div class="star" data-v="5">5</div>
       </div>
+      <div class="scale"><span>1 · 用不下去</span><span>5 · 很好用</span></div>
     </div>
 
     <div class="field">
