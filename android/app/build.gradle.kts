@@ -51,6 +51,10 @@ android {
             // TODO: Add your own signing config for the release build.
             // Signing with the debug keys for now, so `flutter run --release` works.
             signingConfig = signingConfigs.getByName("debug")
+            ndk {
+                // CI 上没有完整 NDK 工具链，跳过原生库符号裁剪，保证云端能出包
+                debugSymbolLevel = "none"
+            }
         }
     }
 }

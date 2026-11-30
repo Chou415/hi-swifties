@@ -31,6 +31,20 @@ jobs:
           channel: stable
           cache: true
 
+      - name: Align NDK with runner
+        # 避免 Gradle 下载 1GB 的 NDK：能复用 runner 自带的就复用，否则不指定版本
+        run: |
+          SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          if [ -d "$SDK/ndk" ] && [ -n "$(ls -A "$SDK/ndk" 2>/dev/null)" ]; then
+            NDK=$(ls "$SDK/ndk" | sort -V | tail -1)
+            echo "复用已装 NDK：$NDK"
+            sed -i 's/^    ndkVersion = .*/    ndkVersion = "'"$NDK"'"/' android/app/build.gradle.kts
+          else
+            echo "runner 无 NDK，移除 ndkVersion"
+            sed -i '/ndkVersion = /d' android/app/build.gradle.kts
+          fi
+          grep -n "ndkVersion" android/app/build.gradle.kts || echo "已移除 ndkVersion"
+
       - name: Pub get
         run: flutter pub get
 
