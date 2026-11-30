@@ -1,6 +1,7 @@
 /// 社区帖子模型
 class Post {
   final String id;
+  final String authorId; // 作者账号标识（未接后端时为空，按昵称匹配）
   final String authorName; // 昵称
   final String authorAvatar; // 头像资源路径
   final String time; // 发布时间（展示文案）
@@ -13,6 +14,7 @@ class Post {
 
   const Post({
     required this.id,
+    this.authorId = '',
     required this.authorName,
     required this.authorAvatar,
     required this.time,
@@ -26,6 +28,7 @@ class Post {
 
   factory Post.fromJson(Map<String, dynamic> json) => Post(
         id: json['id'] as String,
+        authorId: json['authorId']?.toString() ?? '',
         authorName: json['authorName'] as String,
         authorAvatar: json['authorAvatar'] as String,
         time: json['time'] as String,
