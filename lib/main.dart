@@ -21,69 +21,318 @@ import 'pages/profile_page.dart';
 import 'pages/splash_page.dart';
 import 'theme/app_theme.dart';
 
-/// 单个仓库加载失败时仅记录日志，不阻断 App 启动，避免白屏。
-Future<void> _safeLoad(Future<void> Function() task, String label) async {
-  try {
-    await task();
-  } catch (e) {
-    debugPrint('[启动] $label 加载失败，已跳过：$e');
+/// Hi, Swifties —— Taylor Swift 粉丝站 Flutter App 入口
+///
+/// 启动过程拆成两步：先立刻渲染一层品牌启动壳（保证任何情况下都不会白屏），
+/// 再异步初始化数据。初始化或首帧渲染出问题时，直接把错误显示在屏幕上，
+/// 方便在真机上定位，而不是留一片白。
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  // 单个 Widget build 出错时，用可见的错误页替代默认灰块
+  ErrorWidget.builder = (FlutterErrorDetails details) {
+    return StartupErrorScreen(
+      title: '界面渲染出错',
+      detail: details.exceptionAsString(),
+      stack: details.stack?.toString() ?? '',
+    );
+  };
+
+  FlutterError.onError = (FlutterErrorDetails details) {
+    debugPrint('[FlutterError] ${details.exceptionAsString()}');
+    debugPrint('${details.stack}');
+  };
+
+  runApp(const BootstrapGate());
+}
+
+/// 启动壳：先出画面，再初始化数据
+class BootstrapGate extends StatefulWidget {
+  const BootstrapGate({super.key});
+
+  @override
+  State<BootstrapGate> createState() => _BootstrapGateState();
+}
+
+class _BootstrapGateState extends State<BootstrapGate> {
+  final List<String> _failed = [];
+  String _stage = '正在启动';
+
+  bool _ready = false;
+  Object? _error;
+  String _errorStack = '';
+
+  late FavoriteStore store;
+  late LocalRecordStore records;
+  late AuthStore auth;
+  late PostStore posts;
+  late CommentStore comments;
+  late NewsStore news;
+  late UserStore user;
+  late UserAlbumStore userAlbums;
+  late TrackStore tracks;
+  late VideoStore videos;
+  late FollowStore follow;
+
+  @override
+  void initState() {
+    super.initState();
+    _boot();
+  }
+
+  Future<void> _load(String label, Future<void> Function() task) async {
+    if (mounted) setState(() => _stage = label);
+    try {
+      // 任何一步最多等 6 秒，卡住就跳过，避免启动壳一直转圈
+      await task().timeout(const Duration(seconds: 6));
+    } catch (e) {
+      _failed.add('$label：$e');
+      debugPrint('[启动] $label 加载失败，已跳过：$e');
+    }
+  }
+
+  Future<void> _boot() async {
+    try {
+      store = FavoriteStore();
+      records = LocalRecordStore();
+      auth = AuthStore();
+      posts = PostStore();
+      comments = CommentStore();
+      news = NewsStore();
+      user = UserStore();
+      userAlbums = UserAlbumStore();
+      tracks = TrackStore();
+      videos = VideoStore();
+      follow = FollowStore();
+
+      await _load('收藏', store.load);
+      await _load('记录', records.load);
+      await _load('账号', auth.load);
+      ApiClient.instance.tokenProvider = () => auth.token;
+      posts.onCommentTotals = comments.applyCommentTotals;
+      await _load('帖子', posts.load);
+      await _load('评论', comments.load);
+      await _load('资讯', news.load);
+      await _load('用户', user.load);
+
+      final remoteUser = auth.remoteUser;
+      if (remoteUser != null) {
+        try {
+          await user.adoptRemoteProfile(
+            nickname: remoteUser.nickname,
+            bio: remoteUser.bio,
+            avatar: remoteUser.avatar,
+          );
+        } catch (e) {
+          debugPrint('[启动] 补齐服务端资料失败：$e');
+        }
+      }
+      await _load('投稿专辑', userAlbums.load);
+      await _load('单曲收藏', tracks.load);
+      await _load('视频', videos.load);
+      await _load('关注', follow.load);
+
+      if (!mounted) return;
+      setState(() => _ready = true);
+    } catch (e, st) {
+      debugPrint('[启动] 致命错误：$e\n$st');
+      if (!mounted) return;
+      setState(() {
+        _error = e;
+        _errorStack = st.toString();
+      });
+    }
+  }
+
+  void _retry() {
+    setState(() {
+      _error = null;
+      _errorStack = '';
+      _failed.clear();
+      _ready = false;
+    });
+    _boot();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_error != null) {
+      return StartupErrorScreen(
+        title: '启动失败',
+        detail: '$_error',
+        stack: _errorStack,
+        onRetry: _retry,
+      );
+    }
+    if (_ready) {
+      return HiSwiftiesApp(
+        store: store,
+        records: records,
+        auth: auth,
+        posts: posts,
+        comments: comments,
+        news: news,
+        user: user,
+        userAlbums: userAlbums,
+        tracks: tracks,
+        videos: videos,
+        follow: follow,
+      );
+    }
+    return _BootSplash(stage: _stage, failed: _failed);
   }
 }
 
-/// Hi, Swifties —— Taylor Swift 粉丝站 Flutter App 入口
-void main() async {
-  WidgetsFlutterBinding.ensureInitialized();
-  final store = FavoriteStore();
-  final records = LocalRecordStore();
-  final auth = AuthStore();
-  final posts = PostStore();
-  final comments = CommentStore();
-  final news = NewsStore();
-  final user = UserStore();
-  final userAlbums = UserAlbumStore();
-  final tracks = TrackStore();
-  final videos = VideoStore();
-  final follow = FollowStore();
-  await _safeLoad(store.load, '收藏');
-  await _safeLoad(records.load, '记录');
-  await _safeLoad(auth.load, '账号');
-  // 登录态就绪后再注入 token，供社区 / 资讯 / 认证接口复用
-  ApiClient.instance.tokenProvider = () => auth.token;
-  posts.onCommentTotals = comments.applyCommentTotals;
-  await _safeLoad(posts.load, '帖子');
-  await _safeLoad(comments.load, '评论');
-  await _safeLoad(news.load, '资讯');
-  await _safeLoad(user.load, '用户');
-  // 用服务端资料补齐本机空白字段，换设备登录也能看到昵称和头像
-  final remoteUser = auth.remoteUser;
-  if (remoteUser != null) {
-    try {
-      await user.adoptRemoteProfile(
-        nickname: remoteUser.nickname,
-        bio: remoteUser.bio,
-        avatar: remoteUser.avatar,
-      );
-    } catch (e) {
-      debugPrint('[启动] 补齐服务端资料失败：$e');
-    }
+/// 启动壳画面：品牌渐变 + 进度，任何平台都能第一时间看到
+class _BootSplash extends StatelessWidget {
+  final String stage;
+  final List<String> failed;
+
+  const _BootSplash({required this.stage, required this.failed});
+
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: Material(
+        color: const Color(0xFFFFF5F6),
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ShaderMask(
+                shaderCallback: (rect) => const LinearGradient(
+                  colors: [
+                    Color(0xFFE63946),
+                    Color(0xFFFF8C69),
+                    Color(0xFFB565D8),
+                  ],
+                ).createShader(rect),
+                child: const Text(
+                  'Hi, Swifties',
+                  style: TextStyle(
+                    fontSize: 30,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
+                    letterSpacing: 1.2,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                'Taylor Swift 粉丝站 · 2006 – 2026',
+                style: TextStyle(fontSize: 13, color: Colors.pink.shade300),
+              ),
+              const SizedBox(height: 26),
+              const SizedBox(
+                width: 26,
+                height: 26,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2.4,
+                  valueColor: AlwaysStoppedAnimation(Color(0xFFE5636E)),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                '正在载入$stage…',
+                style: const TextStyle(fontSize: 12, color: Color(0xFF9C878F)),
+              ),
+              if (failed.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 18, left: 28, right: 28),
+                  child: Text(
+                    failed.join('\n'),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 10,
+                      color: Color(0xFFB08B94),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
-  await _safeLoad(userAlbums.load, '投稿专辑');
-  await _safeLoad(tracks.load, '单曲收藏');
-  await _safeLoad(videos.load, '视频');
-  await _safeLoad(follow.load, '关注');
-  runApp(HiSwiftiesApp(
-    store: store,
-    records: records,
-    auth: auth,
-    posts: posts,
-    comments: comments,
-    news: news,
-    user: user,
-    userAlbums: userAlbums,
-    tracks: tracks,
-    videos: videos,
-    follow: follow,
-  ));
+}
+
+/// 启动/渲染异常页：把错误摊开给用户看，也方便截图反馈
+class StartupErrorScreen extends StatelessWidget {
+  final String title;
+  final String detail;
+  final String stack;
+  final VoidCallback? onRetry;
+
+  const StartupErrorScreen({
+    super.key,
+    required this.title,
+    required this.detail,
+    this.stack = '',
+    this.onRetry,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: Material(
+        color: const Color(0xFFFFF5F6),
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Hi, Swifties',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFFE5636E),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF2B2128),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Expanded(
+                  child: SingleChildScrollView(
+                    child: Text(
+                      stack.isEmpty ? detail : '$detail\n\n$stack',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        height: 1.5,
+                        color: Color(0xFF5C4E54),
+                        fontFamily: 'monospace',
+                      ),
+                    ),
+                  ),
+                ),
+                if (onRetry != null)
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      onPressed: onRetry,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: const Color(0xFFE5636E),
+                      ),
+                      child: const Text('重试'),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class HiSwiftiesApp extends StatelessWidget {
