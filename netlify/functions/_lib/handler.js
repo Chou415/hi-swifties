@@ -127,7 +127,7 @@ const MIME = {
 
 const MAX_UPLOAD = 5 * 1024 * 1024;
 // 视频走原始二进制上传：Netlify 请求体上限 6MB，留一点余量给 header
-const MAX_VIDEO_UPLOAD = 5 * 1024 * 1024;
+const MAX_VIDEO_UPLOAD = 4608 * 1024; // 4.5MB，实测 Netlify 请求体 4.8MB 左右被 413
 
 export async function handle(req) {
   await loadDb();
@@ -325,7 +325,7 @@ export async function handle(req) {
     const ghToken = String(process.env.GH_MEDIA_TOKEN || "").trim();
     const repo = String(process.env.GH_MEDIA_REPO || "Chou415/hi-swifties-media").trim();
     const tag = String(process.env.GH_MEDIA_TAG || "videos").trim();
-    if (!ghToken) return json(503, { message: "超过 5MB 的大视频通道还没开，先剪到 5MB 以内，或贴外链" });
+    if (!ghToken) return json(503, { message: "超过 4.5MB 的大视频通道还没开，先剪到 4.5MB 以内，或贴外链" });
     return json(200, { repo, tag, token: ghToken });
   }
 
@@ -491,7 +491,7 @@ export async function handle(req) {
     if (!bytes.length) return json(400, { message: "没收到视频内容" });
     if (bytes.length > MAX_VIDEO_UPLOAD) {
       return json(400, {
-        message: "这条视频超过 5MB，站内放不下：剪到 20 秒以内再传，或者贴外链",
+        message: "这条视频超过 4.5MB，站内放不下：剪到 15 秒左右再传，或者贴外链",
         tooLarge: true,
         maxBytes: MAX_VIDEO_UPLOAD,
       });

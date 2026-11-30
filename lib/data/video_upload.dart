@@ -27,8 +27,8 @@ class VideoUploader {
   static const Duration _configTimeout = Duration(seconds: 15);
   static const Duration _uploadTimeout = Duration(minutes: 20);
 
-  /// 站内直传上限（Netlify 请求体 6MB，留余量）。
-  static const int siteMaxBytes = 5 * 1024 * 1024;
+  /// 站内直传上限：实测 Netlify 请求体卡在 4.8MB 左右，留出 header 余量取 4.5MB。
+  static const int siteMaxBytes = 4608 * 1024; // 4.5MB
 
   /// 走 GitHub 时的单文件上限，按移动网络友好收一收。
   static const int maxBytes = 300 * 1024 * 1024;
@@ -241,6 +241,9 @@ class VideoUploader {
           url = (data['url'] ?? '').toString();
         }
       } catch (_) {}
+      if (res.statusCode == 413) {
+        throw VideoUploadException('这段视频超过了 4.5MB，剪到 15 秒左右再传');
+      }
       if (res.statusCode != 200 || url.isEmpty) {
         throw VideoUploadException(
           message.isEmpty ? '上传失败（${res.statusCode}）' : message,
