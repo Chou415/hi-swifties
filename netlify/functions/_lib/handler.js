@@ -3,7 +3,6 @@
 
 import { getStore } from "@netlify/blobs";
 
-const store = getStore("hi-swifties");
 const INVITE_FREE = process.env.INVITE_FREE === "1";
 const SURVEY_KEY = process.env.SURVEY_KEY || "swifties-survey-2026";
 
@@ -24,23 +23,60 @@ const EMPTY = {
 let db = structuredClone(EMPTY);
 let loaded = false;
 
+// Blobs 的访问凭据带有效期。模块级只建一次 store，会把冷启动时的令牌一直用到过期，
+// 之后就报 "Failed to decode token: Token expired"，所有写操作全部失败。
+// 所以这里每次用时重新取一次（60 秒内复用），并在令牌失效时强制重建后重试一次。
+let blobStoreCache = null;
+let blobStoreAt = 0;
+
+function isTokenExpired(e) {
+  const msg = String((e && (e.message || e.errorMessage || e)) || "");
+  return /token/i.test(msg) && /(expir|decode|invalid)/i.test(msg);
+}
+
+function blobStore(force = false) {
+  const now = Date.now();
+  if (force || !blobStoreCache || now - blobStoreAt > 60_000) {
+    blobStoreCache = getStore("hi-swifties");
+    blobStoreAt = now;
+  }
+  return blobStoreCache;
+}
+
+async function blobGet(key) {
+  try {
+    return await blobStore().get(key);
+  } catch (e) {
+    if (!isTokenExpired(e)) throw e;
+    console.error("[db] 令牌过期，重建 store 重试读取");
+    return await blobStore(true).get(key);
+  }
+}
+
+async function blobSet(key, value) {
+  try {
+    return await blobStore().set(key, value);
+  } catch (e) {
+    if (!isTokenExpired(e)) throw e;
+    console.error("[db] 令牌过期，重建 store 重试写入");
+    return await blobStore(true).set(key, value);
+  }
+}
+
+// 读失败必须抛出：以前吞掉异常会把 db 当成空库，之后任何一次写操作都会用空库覆盖线上数据。
 async function loadDb() {
   if (loaded) return db;
-  try {
-    const raw = await store.get("db");
-    if (raw) {
-      const text = typeof raw === "string" ? raw : new TextDecoder().decode(raw);
-      db = Object.assign(structuredClone(EMPTY), JSON.parse(text));
-    }
-  } catch (e) {
-    console.error("[db] 读取失败", e);
+  const raw = await blobGet("db");
+  if (raw) {
+    const text = typeof raw === "string" ? raw : new TextDecoder().decode(raw);
+    db = Object.assign(structuredClone(EMPTY), JSON.parse(text));
   }
   loaded = true;
   return db;
 }
 
 async function saveDb() {
-  await store.set("db", JSON.stringify(db));
+  await blobSet("db", JSON.stringify(db));
 }
 
 function uid() {
@@ -130,6 +166,19 @@ const MAX_UPLOAD = 5 * 1024 * 1024;
 const MAX_VIDEO_UPLOAD = 4608 * 1024; // 4.5MB，实测 Netlify 请求体 4.8MB 左右被 413
 
 export async function handle(req) {
+  try {
+    return await route(req);
+  } catch (e) {
+    console.error("[api] 未处理异常", e);
+    const msg = String((e && (e.message || e.errorMessage || e)) || "");
+    if (/blob/i.test(msg) || /token/i.test(msg)) {
+      return json(503, { message: "存储暂时不可用，请稍后再试" });
+    }
+    return json(500, { message: "服务异常，请稍后再试" });
+  }
+}
+
+async function route(req) {
   await loadDb();
   const url = new URL(req.url);
   const route = url.pathname.replace(/\/+$/, "") || "/";
