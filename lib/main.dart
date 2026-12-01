@@ -577,8 +577,9 @@ class _SoftBottomBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Web 端右下角有 Netlify 徽标（约 64px 高），把悬浮底栏整体抬高避开；APK 端保持原间距。
-    final bottomPad = kIsWeb ? 76.0 : 14.0;
+    // Web 端右下角有 Netlify 徽标（约 64px 高），把悬浮底栏整体抬高避开；
+    // APK 端没有徽标，也往上抬一点，避免贴着屏幕底边。
+    final bottomPad = kIsWeb ? 76.0 : 24.0;
     return Padding(
       padding: EdgeInsets.fromLTRB(16, 0, 16, bottomPad),
       child: Container(
