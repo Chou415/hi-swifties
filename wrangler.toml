@@ -1,0 +1,7 @@
+name = "hi-swifties-api"
+main = "worker/worker.js"
+compatibility_date = "2026-12-01"
+
+# 环境变量在 dashboard 或 `wrangler secret put` 中配置：
+# GH_DATA_TOKEN / GH_DATA_REPO / GH_DATA_BRANCH / GH_DATA_FILE / SURVEY_KEY
+# 可选：GH_MEDIA_TOKEN / GH_MEDIA_REPO / GH_MEDIA_TAG

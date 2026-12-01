@@ -2,10 +2,10 @@
 // db.json 存仓库根目录；其它键（图片/视频 base64）存 blobs/<key> 子目录。
 // core.js 只感知 get(key) / set(key, value)，不关心底层是 Blob 还是 Git。
 
-const TOKEN = process.env.GH_DATA_TOKEN || "";
-const REPO = process.env.GH_DATA_REPO || "Chou415/hi-swifties-data";
-const BRANCH = process.env.GH_DATA_BRANCH || "main";
-const DB_FILE = process.env.GH_DATA_FILE || "db.json";
+const TOKEN = (globalThis.__env && globalThis.__env.GH_DATA_TOKEN) || (typeof process !== "undefined" && process.env.GH_DATA_TOKEN) || "";
+const REPO = (globalThis.__env && globalThis.__env.GH_DATA_REPO) || (typeof process !== "undefined" && process.env.GH_DATA_REPO) || "Chou415/hi-swifties-data";
+const BRANCH = (globalThis.__env && globalThis.__env.GH_DATA_BRANCH) || (typeof process !== "undefined" && process.env.GH_DATA_BRANCH) || "main";
+const DB_FILE = (globalThis.__env && globalThis.__env.GH_DATA_FILE) || (typeof process !== "undefined" && process.env.GH_DATA_FILE) || "db.json";
 
 const cache = new Map(); // key -> { value, at }
 const CACHE_TTL = 30_000;
@@ -25,7 +25,7 @@ async function ghGet(key) {
   if (r.status === 404) return null;
   if (!r.ok) throw new Error(`GitHub 读取失败：${r.status}`);
   const j = await r.json();
-  return Buffer.from(j.content, "base64").toString("utf8");
+  return decodeURIComponent(escape(atob(j.content)));
 }
 
 async function ghSet(key, content) {
@@ -38,7 +38,7 @@ async function ghSet(key, content) {
   const body = {
     message: `${key} update`,
     branch: BRANCH,
-    content: Buffer.from(content, "utf8").toString("base64"),
+    content: btoa(unescape(encodeURIComponent(content))),
   };
   if (sha) body.sha = sha;
 

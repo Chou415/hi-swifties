@@ -1,8 +1,23 @@
 // Hi, Swifties 后端 · Render 常驻 Node 服务
 // 路由与 Netlify 函数版一致；存储由注入的 storage 适配器提供（get/set 两个异步方法）。
 
-const INVITE_FREE = process.env.INVITE_FREE === "1";
-const SURVEY_KEY = process.env.SURVEY_KEY || "swifties-survey-2026";
+function envGet(name, fallback) {
+  const env = (typeof globalThis !== "undefined" && globalThis.__env) ||
+    (typeof process !== "undefined" && process.env) || {};
+  return env[name] != null ? env[name] : fallback;
+}
+
+const INVITE_FREE = envGet("INVITE_FREE") === "1";
+const SURVEY_KEY = envGet("SURVEY_KEY", "swifties-survey-2026");
+
+function bytesToBase64(bytes) {
+  let bin = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+  }
+  return btoa(bin);
+}
 
 const EMPTY = {
   users: [],
@@ -346,9 +361,9 @@ async function route(req) {
   if (route === "/api/video/upload-config" && req.method === "GET") {
     const viewer = currentUser(req);
     if (!viewer) return json(401, { message: "先登录再上传视频" });
-    const ghToken = String(process.env.GH_MEDIA_TOKEN || "").trim();
-    const repo = String(process.env.GH_MEDIA_REPO || "Chou415/hi-swifties-media").trim();
-    const tag = String(process.env.GH_MEDIA_TAG || "videos").trim();
+    const ghToken = String(envGet("GH_MEDIA_TOKEN", "") || "").trim();
+    const repo = String(envGet("GH_MEDIA_REPO", "Chou415/hi-swifties-media")).trim();
+    const tag = String(envGet("GH_MEDIA_TAG", "videos")).trim();
     if (!ghToken) return json(503, { message: "超过 4.5MB 的大视频通道还没开，先剪到 4.5MB 以内，或贴外链" });
     return json(200, { repo, tag, token: ghToken });
   }
@@ -527,7 +542,7 @@ async function route(req) {
     }
     const ext = ct.includes("webm") ? "webm" : ct.includes("quicktime") ? "mov" : "mp4";
     const fileName = `${uid()}.${ext}`;
-    await storage.set(`uploads/${fileName}`, Buffer.from(bytes).toString("base64"));
+    await storage.set(`uploads/${fileName}`, bytesToBase64(bytes));
     return json(200, { url: "/uploads/" + fileName, size: bytes.length });
   }
 
