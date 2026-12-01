@@ -1,0 +1,12 @@
+{
+  "name": "hi-swifties-render",
+  "private": true,
+  "type": "module",
+  "description": "Hi, Swifties 后端 Render 常驻服务",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
