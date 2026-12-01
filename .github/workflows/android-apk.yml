@@ -45,6 +45,20 @@ jobs:
           fi
           grep -n "ndkVersion" android/app/build.gradle.kts || echo "已移除 ndkVersion"
 
+      - name: Sync app version from pubspec
+        # pubspec 的 version: 是唯一版本源，这里生成 Dart 常量，App 内检查更新比对的就是它
+        run: |
+          VERSION=$(grep -E '^version:' pubspec.yaml | head -1 | sed 's/version:[[:space:]]*//' | tr -d '\r')
+          NAME=${VERSION%%+*}
+          BUILD=${VERSION##*+}
+          if [ "$NAME" = "$BUILD" ]; then BUILD=0; fi
+          echo "APP_VERSION=$NAME APP_BUILD=$BUILD"
+          cat > lib/app_version.dart <<FILE
+          /// 由 CI 依据 pubspec.yaml 自动生成，别手改（本地兜底值见仓库版本）。
+          const String kAppVersion = '$NAME';
+          const int kAppBuild = $BUILD;
+          FILE
+
       - name: Pub get
         run: flutter pub get
 

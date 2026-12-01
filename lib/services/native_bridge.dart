@@ -106,4 +106,52 @@ class NativeBridge {
       return null;
     }
   }
+
+  /// 应用内更新：拿安装包下载目录（Android 的 filesDir/updates）。
+  static Future<String?> updateDir() async {
+    if (kIsWeb) return null;
+    try {
+      return await _channel.invokeMethod<String>('updateDir');
+    } on PlatformException {
+      return null;
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
+  /// 是否已允许「安装未知应用」。Android 8.0 以下恒为 true。
+  static Future<bool> canInstallApk() async {
+    if (kIsWeb) return false;
+    try {
+      return await _channel.invokeMethod<bool>('canInstallApk') ?? false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  /// 跳到系统的「安装未知应用」授权页。
+  static Future<bool> openInstallSettings() async {
+    if (kIsWeb) return false;
+    try {
+      return await _channel.invokeMethod<bool>('openInstallSettings') ?? false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  /// 调起系统安装器安装本地 apk。
+  static Future<bool> installApk(String path) async {
+    if (kIsWeb) return false;
+    try {
+      return await _channel.invokeMethod<bool>('installApk', {'path': path}) ?? false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
 }

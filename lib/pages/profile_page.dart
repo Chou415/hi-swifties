@@ -1,15 +1,18 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
+import '../app_version.dart';
 import '../data/favorite_store.dart';
 import '../data/local_record_store.dart';
 import '../main.dart';
 import '../models/post.dart';
 import '../models/video_item.dart';
+import '../services/app_update.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../widgets/app_image.dart';
 import '../widgets/ui_kit.dart';
+import '../widgets/update_sheet.dart';
 import 'auth_page.dart';
 import 'badges_page.dart';
 import 'edit_profile_page.dart';
@@ -322,6 +325,12 @@ class _ProfilePageState extends State<ProfilePage> {
                       onTap: () => _open(const WishlistPage()),
                     ),
                     _Entry(
+                      icon: Icons.system_update_alt_rounded,
+                      title: '检查更新',
+                      trailing: 'v$kAppVersion',
+                      onTap: _checkUpdate,
+                    ),
+                    _Entry(
                       icon: Icons.logout,
                       title: '退出登录',
                       danger: true,
@@ -341,6 +350,37 @@ class _ProfilePageState extends State<ProfilePage> {
         ),
       ),
     );
+  }
+
+
+  /// 手动检查更新：有新版本弹下载弹窗，没有就给个「已是最新」的提示
+  Future<void> _checkUpdate() async {
+    if (!AppUpdateService.instance.supported) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('网页版刷新页面就是最新版')),
+      );
+      return;
+    }
+    final service = AppUpdateService.instance;
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.showSnackBar(
+      const SnackBar(content: Text('正在检查更新…'), duration: Duration(seconds: 1)),
+    );
+    final rel = await service.check();
+    if (!mounted) return;
+    if (rel == null) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('连不上更新服务器，过会儿再试')),
+      );
+      return;
+    }
+    if (!service.isNewer(rel)) {
+      messenger.showSnackBar(
+        SnackBar(content: Text('已经是最新版 v$kAppVersion')),
+      );
+      return;
+    }
+    await UpdateSheet.show(context, rel, manual: true);
   }
 
   Widget _divider() => Container(

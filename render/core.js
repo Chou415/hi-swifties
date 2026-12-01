@@ -549,6 +549,41 @@ async function route(req) {
     }
   }
 
+  // ——— App 版本：客户端启动时来问一次，有新包就给下载地址 ———
+  if (route === "/api/app/version" && req.method === "GET") {
+    const raw = await storage.get("app/release");
+    if (!raw) return json(200, { latest: null });
+    let rel = null;
+    try {
+      rel = JSON.parse(typeof raw === "string" ? raw : new TextDecoder().decode(raw));
+    } catch {
+      rel = null;
+    }
+    return json(200, { latest: rel });
+  }
+
+  // 发布新版本（站长专用）：只存元信息，安装包本身放对象存储/CDN，避免仓库被二进制撑大
+  if (route === "/api/app/release" && req.method === "POST") {
+    const key = String(req.headers.get("x-survey-key") || url.searchParams.get("key") || "");
+    if (key !== SURVEY_KEY) return json(403, { message: "无权操作" });
+    const body = await readBody(req);
+    const version = String(body.version || "").trim();
+    const link = String(body.url || "").trim();
+    if (!version || !link) return json(400, { message: "version 与 url 必填" });
+    const rel = {
+      version,
+      build: Number(body.build || 0),
+      url: link,
+      size: Number(body.size || 0),
+      sha256: String(body.sha256 || ""),
+      force: Boolean(body.force),
+      notes: Array.isArray(body.notes) ? body.notes.map((n) => String(n)).slice(0, 12) : [],
+      publishedAt: new Date().toISOString(),
+    };
+    await storage.set("app/release", JSON.stringify(rel));
+    return json(200, { ok: true, latest: rel });
+  }
+
   // ——— 视频直传：小片段存单文件，长视频按 8MB 分片存 ———
   if (route === "/api/video/upload" && req.method === "POST") {
     const viewer = currentUser(req);
@@ -589,7 +624,7 @@ async function route(req) {
 
   // ——— 长视频播放：按 Range 请求拼分片，播放器才能拖进度 ———
   {
-    const m = route.match(/^\/v\/([^/]+)\.(mp4|webm|mov)$/);
+    const m = route.match(/^\/v\/([^/]+)\.(mp4|webm|mov|apk)$/);
     if (m && (req.method === "GET" || req.method === "HEAD")) {
       const id = m[1];
       const rawMeta = await storage.get(`videos/${id}/meta`);
@@ -607,8 +642,13 @@ async function route(req) {
         ...CORS,
         "Content-Type": type,
         "Accept-Ranges": "bytes",
-        "Cache-Control": "public, max-age=3600",
+        "Cache-Control": type.includes("android.package-archive")
+          ? "public, max-age=600"
+          : "public, max-age=3600",
       };
+      if (type.includes("android.package-archive")) {
+        headers["Content-Disposition"] = `attachment; filename="${meta.fileName || "Hi-Swifties.apk"}"`;
+      }
 
       let start = 0;
       let end = size - 1;

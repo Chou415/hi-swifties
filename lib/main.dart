@@ -24,6 +24,7 @@ import 'pages/profile_page.dart';
 import 'pages/splash_page.dart';
 import 'pages/video_edit_page.dart';
 import 'theme/app_colors.dart';
+import 'widgets/update_watcher.dart';
 import 'theme/app_theme.dart';
 
 /// Hi, Swifties —— Taylor Swift 粉丝站 Flutter App 入口
@@ -393,7 +394,7 @@ class HiSwiftiesApp extends StatelessWidget {
         theme: AppTheme.light,
         darkTheme: AppTheme.dark,
         themeMode: ThemeMode.system,
-        home: const AuthGate(),
+        home: const UpdateWatcher(child: AuthGate()),
       ),
     );
   }
