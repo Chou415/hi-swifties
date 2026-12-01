@@ -247,6 +247,22 @@ async function route(req) {
     return json(200, { user: publicUser(user) });
   }
 
+  // 修改个人资料：昵称 / 简介 / 头像（头像只收 http 网络地址，本地路径不入库）
+  if (route === "/auth/profile" && (req.method === "POST" || req.method === "PATCH")) {
+    const body = await readBody(req);
+    const user = currentUser(req);
+    if (!user) return json(401, { message: "登录已过期，先重新登录" });
+    const nickname = String(body.nickname ?? "").trim();
+    if (nickname.isNotEmpty) user.nickname = nickname;
+    if (body.bio != null) user.bio = String(body.bio ?? "").trim();
+    if (body.avatar != null) {
+      const avatar = String(body.avatar ?? "").trim();
+      if (avatar.startsWith("http")) user.avatar = avatar;
+    }
+    await saveDb();
+    return json(200, { token: user.token, user: publicUser(user) });
+  }
+
   if (route === "/auth/logout" && req.method === "POST") {
     const user = currentUser(req);
     if (user) {
@@ -470,8 +486,13 @@ async function route(req) {
   if (route === "/api/follows" && req.method === "POST") {
     const body = await readBody(req);
     const user = currentUser(req) || { id: "guest", nickname: "Swifties" };
-    const authorId = String(body.authorId || "");
+    let authorId = String(body.authorId || "");
     const authorName = String(body.authorName || "");
+    // 没带 ID 时按昵称补查一次，保证库里存的是用户 uuid，跨帖子/视频能对上
+    if (!authorId && authorName) {
+      const target = db.users.find((u) => u.nickname === authorName);
+      if (target) authorId = target.id;
+    }
     const following = body.following !== false;
     const idx = db.follows.findIndex(
       (f) => f.followerId === user.id && (f.followingId === authorId || f.followingName === authorName),

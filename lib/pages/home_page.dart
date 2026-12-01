@@ -45,14 +45,20 @@ class _HomePageState extends State<HomePage> {
     final provider = ListenableProvider.of(context);
     final posts = provider.posts.posts;
     final videos = provider.videos.items;
-    final followed = provider.follow.followedIds;
+    // 关注判定：ID 和昵称双兜底（视频作者 ID 可能是邮箱，帖子作者 ID 是用户 uuid）
+    bool isFollowed(String id, String name) =>
+        provider.follow.isFollowing(id, name);
     final user = provider.user;
 
     // 三个 tab 各自的数据
     List<Object> feed;
     if (_tab == 1) {
-      final fp = posts.where((p) => followed.contains(p.authorId)).toList();
-      final fv = videos.where((v) => followed.contains(v.authorId)).toList();
+      final fp = posts
+          .where((p) => isFollowed(p.authorId, p.authorName))
+          .toList();
+      final fv = videos
+          .where((v) => isFollowed(v.authorId, v.authorName))
+          .toList();
       feed = _interleave(fp, fv);
     } else if (_tab == 2) {
       feed = videos;
@@ -87,7 +93,7 @@ class _HomePageState extends State<HomePage> {
                 if (item is Post)
                   _FeedPostCard(
                     post: item,
-                    followed: followed.contains(item.authorId),
+                    followed: isFollowed(item.authorId, item.authorName),
                     onFollow: () {
                       provider.follow.toggle(
                         authorId: item.authorId,
