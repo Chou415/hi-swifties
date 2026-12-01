@@ -68,7 +68,7 @@ class ApiConfig {
   static const String mePath = '/auth/me';
 
   /// 探测超时：手机连不上时不能干等
-  static const Duration probeTimeout = Duration(milliseconds: 2500);
+  static const Duration probeTimeout = Duration(milliseconds: 12000);
 
   static bool _reachable = false;
   static String? probeError;
