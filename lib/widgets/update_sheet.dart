@@ -32,8 +32,17 @@ class _UpdateSheetState extends State<UpdateSheet> {
   bool _installing = false;
   String? _error;
 
+  String? _apkPath;
+
   Future<void> _startDownload() async {
     if (_downloading) return;
+    // 已经下好了（比如刚去授过权限）就直接装，不重复下载
+    final ready = _apkPath;
+    if (ready != null) {
+      await _installWith(ready);
+      return;
+    }
+
     setState(() {
       _downloading = true;
       _error = null;
@@ -42,7 +51,6 @@ class _UpdateSheetState extends State<UpdateSheet> {
 
     final service = AppUpdateService.instance;
     try {
-      final allowed = await service.canInstall();
       final path = await service.download(
         widget.release,
         onProgress: (p) {
@@ -53,36 +61,50 @@ class _UpdateSheetState extends State<UpdateSheet> {
       if (!mounted) return;
       setState(() {
         _downloading = false;
-        _installing = true;
+        _apkPath = path;
       });
-      if (!allowed) {
-        await service.openInstallSettings();
-        if (!mounted) return;
-        setState(() => _error = '已跳转到「安装未知应用」，允许 Hi, Swifties 之后再点一次安装');
-        return;
-      }
-      final ok = await service.install(path);
-      if (!mounted) return;
-      if (!ok) {
-        setState(() => _error = '没能调起安装器，可以到 我的 → 检查更新 再试一次');
-        return;
-      }
-      Navigator.of(context).pop(true);
+      await _installWith(path);
     } on AppUpdateException catch (e) {
       if (!mounted) return;
       setState(() {
         _downloading = false;
-        _installing = false;
         _error = e.message;
       });
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _downloading = false;
-        _installing = false;
         _error = '下载出错了：$e';
       });
     }
+  }
+
+  Future<void> _installWith(String path) async {
+    final service = AppUpdateService.instance;
+    setState(() {
+      _installing = true;
+      _error = null;
+    });
+    final allowed = await service.canInstall();
+    if (!allowed) {
+      await service.openInstallSettings();
+      if (!mounted) return;
+      setState(() {
+        _installing = false;
+        _error = '已跳到「安装未知应用」，允许 Hi, Swifties 后回来点“继续安装”';
+      });
+      return;
+    }
+    final ok = await service.install(path);
+    if (!mounted) return;
+    if (!ok) {
+      setState(() {
+        _installing = false;
+        _error = '没能调起安装器，再点一次“继续安装”试试';
+      });
+      return;
+    }
+    Navigator.of(context).pop(true);
   }
 
   @override
@@ -205,7 +227,11 @@ class _UpdateSheetState extends State<UpdateSheet> {
                   child: Opacity(
                     opacity: busy ? 0.6 : 1,
                     child: GradientPillButton(
-                      label: _installing ? '打开安装器' : (_error == null ? '立即更新' : '重试'),
+                      label: _installing
+                          ? '正在打开…'
+                          : (_apkPath != null
+                              ? '继续安装'
+                              : (_error == null ? '立即更新' : '重试')),
                       icon: Icons.download_rounded,
                       padding: const EdgeInsets.symmetric(vertical: 12),
                       onTap: busy ? null : _startDownload,
