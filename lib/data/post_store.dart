@@ -136,6 +136,7 @@ class PostStore extends ChangeNotifier {
       likes: 0,
       comments: 0,
       bookmarks: 0,
+      createdAt: DateTime.now(),
     );
     _posts.insert(0, post);
     await _persistUserPosts(prefs);

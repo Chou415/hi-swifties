@@ -60,9 +60,24 @@ class _EditProfilePageState extends State<EditProfilePage> {
     final provider = ListenableProvider.of(context);
 
     // 头像先上传，本机路径换成网络地址（未接后端时保持原路径）
-    final avatar = _avatarPath.isEmpty
-        ? ''
-        : (await ImageUploadService.upload(_avatarPath)) ?? _avatarPath;
+    final picked = _avatarPath;
+    String avatar = picked;
+    final needUpload = picked.isNotEmpty &&
+        !picked.startsWith('http') &&
+        !picked.startsWith('assets/');
+    if (needUpload) {
+      final uploaded = await ImageUploadService.upload(picked);
+      if (uploaded == null && ImageUploadService.canUpload) {
+        // 上传失败还往下走，服务器只认 http 地址，头像就会变成空白
+        if (!mounted) return;
+        setState(() => _busy = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('头像没传上去，检查下网络再点保存')),
+        );
+        return;
+      }
+      avatar = uploaded ?? picked;
+    }
 
     await provider.user.saveProfile(
       nickname: _nicknameController.text,

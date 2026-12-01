@@ -16,7 +16,12 @@ class NativeBridge {
     // （Web 上 image_picker_for_web 返回 blob: URL，可直接用 Image.network 渲染）
     if (kIsWeb || defaultTargetPlatform == TargetPlatform.iOS) {
       try {
-        final file = await ImagePicker().pickImage(source: ImageSource.gallery);
+        final file = await ImagePicker().pickImage(
+          source: ImageSource.gallery,
+          maxWidth: 1600,
+          maxHeight: 1600,
+          imageQuality: 82,
+        );
         return file?.path;
       } catch (_) {
         return null;

@@ -138,6 +138,15 @@ class _ComposePostPageState extends State<ComposePostPage> {
       },
     );
     if (!mounted) return;
+    // 配图没换成网络地址就发出去，别人那边只会看到一片空白，宁愿拦下来重试
+    if (ImageUploadService.hasLocal(images) && ImageUploadService.canUpload) {
+      setState(() {
+        _busy = false;
+        _uploadHint = null;
+      });
+      _toast('图片没传上去，先检查网络再发一次（图太大的话换一张）');
+      return;
+    }
     if (_images.isNotEmpty) setState(() => _uploadHint = '发布中…');
 
     try {

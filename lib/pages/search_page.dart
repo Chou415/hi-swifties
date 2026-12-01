@@ -193,7 +193,7 @@ class _PostRow extends StatelessWidget {
         style: AppTextStyles.bodyStyle(context),
       ),
       subtitle: Text(
-        '${post.authorName} · ${post.time}${post.tag == null ? '' : ' · #${post.tag}'}',
+        '${post.authorName} · ${post.timeText}${post.tag == null ? '' : ' · #${post.tag}'}',
         style: AppTextStyles.captionStyle(context),
       ),
       onTap: () => Navigator.of(context).push(

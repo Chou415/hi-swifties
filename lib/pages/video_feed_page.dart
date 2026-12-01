@@ -729,7 +729,7 @@ class _CommentSheetState extends State<_CommentSheet> {
                                     style: const TextStyle(
                                         color: Colors.white, fontSize: 14)),
                                 const SizedBox(height: 3),
-                                Text(c.time,
+                                Text(c.timeText,
                                     style: const TextStyle(
                                         color: Colors.white38, fontSize: 11)),
                               ],

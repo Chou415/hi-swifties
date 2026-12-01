@@ -13,8 +13,11 @@ import 'local_bytes_web.dart' if (dart.library.io) 'local_bytes_io.dart';
 class ImageUploadService {
   ImageUploadService._();
 
-  /// 单图上限，与后端 MAX_IMAGE_BYTES 保持一致
-  static const int maxBytes = 6 * 1024 * 1024;
+  /// 单图上限，与后端 MAX_UPLOAD 保持一致
+  static const int maxBytes = 5 * 1024 * 1024;
+
+  /// 上传要等后端写进 GitHub，慢的时候十几秒很正常，默认 15 秒的接口超时不够用
+  static const Duration uploadTimeout = Duration(seconds: 90);
 
   static String _mimeOf(String path) {
     final p = path.toLowerCase();
@@ -24,6 +27,14 @@ class ImageUploadService {
     return 'image/jpeg';
   }
 
+  /// 当前是否具备上传条件（连得上后端且已登录）
+  static bool get canUpload =>
+      ApiConfig.hasBackend && (ApiClient.instance.token ?? '').isNotEmpty;
+
+  /// 返回结果里是否还有没换成网络地址的本机路径
+  static bool hasLocal(List<String> paths) => paths.any((p) =>
+      p.trim().isNotEmpty && !p.startsWith('http') && !p.startsWith('assets/'));
+
   /// 上传单张图；已经是网络地址或内置资源时原样返回。
   static Future<String?> upload(String path) async {
     if (path.trim().isEmpty) return null;
@@ -31,28 +42,39 @@ class ImageUploadService {
     if (!ApiConfig.hasBackend) return null;
     if ((ApiClient.instance.token ?? '').isEmpty) return null;
 
-    try {
-      final bytes = await readLocalBytes(path, maxBytes: maxBytes);
-      if (bytes == null || bytes.isEmpty) {
-        debugPrint('[upload] 跳过：文件不可读、为空或超出上限');
-        return null;
-      }
-      final dataUrl = 'data:${_mimeOf(path)};base64,${base64Encode(bytes)}';
-
-      final data = await ApiClient.instance.post('/api/upload', {'dataUrl': dataUrl});
-      if (data is! Map) return null;
-      final absolute = data['absoluteUrl']?.toString();
-      if (absolute != null && absolute.isNotEmpty) return absolute;
-      final rel = data['url']?.toString();
-      if (rel != null && rel.isNotEmpty) return '${ApiConfig.baseUrl.trim()}$rel';
-      return null;
-    } on ApiException catch (e) {
-      debugPrint('[upload] 失败：${e.message}');
-      return null;
-    } catch (e) {
-      debugPrint('[upload] 异常：$e');
+    final bytes = await readLocalBytes(path, maxBytes: maxBytes);
+    if (bytes == null || bytes.isEmpty) {
+      debugPrint('[upload] 跳过：文件不可读、为空或超出上限');
       return null;
     }
+    final dataUrl = 'data:${_mimeOf(path)};base64,${base64Encode(bytes)}';
+
+    // 免费实例冷启动 + 写 GitHub 有两次往返，失败多半是卡在超时，重试一次基本能过
+    for (var attempt = 0; attempt < 3; attempt++) {
+      try {
+        final data = await ApiClient.instance.post(
+          '/api/upload',
+          {'dataUrl': dataUrl},
+          uploadTimeout,
+        );
+        if (data is! Map) continue;
+        final absolute = data['absoluteUrl']?.toString();
+        if (absolute != null && absolute.isNotEmpty) return absolute;
+        final rel = data['url']?.toString();
+        if (rel != null && rel.isNotEmpty) {
+          final base = ApiConfig.baseUrl.trim().replaceAll(RegExp(r'/+$'), '');
+          return '$base$rel';
+        }
+      } on ApiException catch (e) {
+        debugPrint('[upload] 第 ${attempt + 1} 次失败：${e.message}');
+        if (e.statusCode == 400 || e.statusCode == 413) break;
+        await Future<void>.delayed(Duration(seconds: 1 + attempt));
+      } catch (e) {
+        debugPrint('[upload] 第 ${attempt + 1} 次异常：$e');
+        await Future<void>.delayed(Duration(seconds: 1 + attempt));
+      }
+    }
+    return null;
   }
 
   /// 批量上传（限制并发，默认 3 张同时传）。

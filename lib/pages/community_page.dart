@@ -380,7 +380,7 @@ class _PostCardState extends State<_PostCard> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(post.authorName, style: AppTextStyles.titleCardStyle(context)),
-                      Text(post.time, style: AppTextStyles.captionStyle(context)),
+                      Text(post.timeText, style: AppTextStyles.captionStyle(context)),
                     ],
                   ),
                 ),

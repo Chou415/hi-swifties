@@ -44,12 +44,13 @@ class ApiClient {
   Future<dynamic> get(String path, {Map<String, dynamic>? query}) =>
       _send(() => _client.get(_uri(path, query), headers: _headers));
 
-  Future<dynamic> post(String path, [Object? body]) => _send(
+  Future<dynamic> post(String path, [Object? body, Duration? timeout]) => _send(
         () => _client.post(
           _uri(path),
           headers: _headers,
           body: jsonEncode(body ?? const <String, dynamic>{}),
         ),
+        timeout: timeout,
       );
 
   Future<dynamic> patch(String path, [Object? body]) => _send(
@@ -63,10 +64,13 @@ class ApiClient {
   Future<dynamic> delete(String path) =>
       _send(() => _client.delete(_uri(path), headers: _headers));
 
-  Future<dynamic> _send(Future<http.Response> Function() run) async {
+  Future<dynamic> _send(
+    Future<http.Response> Function() run, {
+    Duration? timeout,
+  }) async {
     late final http.Response res;
     try {
-      res = await run().timeout(_timeout);
+      res = await run().timeout(timeout ?? _timeout);
     } on TimeoutException {
       throw const ApiException(0, 'TIMEOUT', '连接服务器超时，请检查网络');
     } on ApiException {

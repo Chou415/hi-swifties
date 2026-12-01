@@ -460,7 +460,7 @@ class _VideoEditPageState extends State<VideoEditPage> {
             Center(
               child: Text(
                 _videoPath == null
-                    ? '剪到 15 秒内（4.5MB 以内）最好传；也可以只填外链'
+                    ? '相册选视频自动上传，60MB 以内的长视频也能传；也可以只填外链'
                     : (_remoteUrl != null
                         ? '视频来自相册 · 已传云端，封面可另选'
                         : '视频来自相册 · 上传没成功，可重新选一次'),

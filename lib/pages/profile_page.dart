@@ -35,6 +35,17 @@ class _ProfilePageState extends State<ProfilePage> {
     if (mounted) setState(() {});
   }
 
+  /// 本机存的是文件路径、而线上有 http 头像时，优先用线上的：
+  /// 文件可能在清缓存/换设备后就没了，直接用会显示成空白。
+  String _preferredAvatar(String local, String? remote) {
+    final r = (remote ?? '').trim();
+    if (r.startsWith('http') &&
+        (local.isEmpty || (!local.startsWith('http') && !local.startsWith('assets/')))) {
+      return r;
+    }
+    return local.isNotEmpty ? local : r;
+  }
+
   Future<void> _editProfile() async {
     final provider = ListenableProvider.of(context);
     final user = provider.user;
@@ -47,8 +58,7 @@ class _ProfilePageState extends State<ProfilePage> {
               ? user.nickname
               : (remote?.nickname ?? account?.nickname ?? ''),
           initialBio: user.bio.isNotEmpty ? user.bio : (remote?.bio ?? ''),
-          initialAvatar:
-              user.avatarPath.isNotEmpty ? user.avatarPath : (remote?.avatar ?? ''),
+          initialAvatar: _preferredAvatar(user.avatarPath, remote?.avatar),
           email: account?.email ?? remote?.email,
         ),
       ),
@@ -70,8 +80,7 @@ class _ProfilePageState extends State<ProfilePage> {
     final nickname = user.nickname.isNotEmpty
         ? user.nickname
         : (remote?.nickname ?? account?.nickname ?? '未登录');
-    final avatarPath =
-        user.avatarPath.isNotEmpty ? user.avatarPath : (remote?.avatar ?? '');
+    final avatarPath = _preferredAvatar(user.avatarPath, remote?.avatar);
     final rawBio = user.bio.isNotEmpty ? user.bio : (remote?.bio ?? '');
     final bio = rawBio.trim().isNotEmpty
         ? rawBio
@@ -99,7 +108,7 @@ class _ProfilePageState extends State<ProfilePage> {
               child: Row(
                 children: [
                   const Text(
-                    'Profile',
+                    '我的',
                     style: TextStyle(
                       fontSize: 25,
                       fontWeight: FontWeight.w700,
@@ -210,19 +219,19 @@ class _ProfilePageState extends State<ProfilePage> {
                   children: [
                     _StatCell(
                       value: '${myPosts.length + myVideos.length}',
-                      label: 'Total Post',
+                      label: '帖子',
                       onTap: () {},
                     ),
                     _divider(),
                     _StatCell(
                       value: '${provider.follow.followers.length}',
-                      label: 'Followers',
+                      label: '粉丝',
                       onTap: () {},
                     ),
                     _divider(),
                     _StatCell(
                       value: '${provider.follow.follows.length}',
-                      label: 'Following',
+                      label: '关注',
                       onTap: () {},
                     ),
                   ],
@@ -246,7 +255,7 @@ class _ProfilePageState extends State<ProfilePage> {
                         onTap: () => _open(PostDetailPage(post: m)),
                         child: _MediaTile(
                           image: m.images.isNotEmpty ? m.images.first : null,
-                          label: m.tag ?? 'Post',
+                          label: m.tag ?? '帖子',
                         ),
                       );
                     }

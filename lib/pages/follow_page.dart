@@ -333,7 +333,7 @@ class _MiniPost extends StatelessWidget {
                 Text(post.authorName,
                     style: AppTextStyles.titleCardStyle(context)),
                 const Spacer(),
-                Text(post.time, style: AppTextStyles.captionStyle(context)),
+                Text(post.timeText, style: AppTextStyles.captionStyle(context)),
               ],
             ),
             const SizedBox(height: 8),

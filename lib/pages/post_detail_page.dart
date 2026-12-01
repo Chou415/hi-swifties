@@ -13,6 +13,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../widgets/app_image.dart';
 import 'image_viewer_page.dart';
+import 'user_profile_page.dart';
 
 /// 帖子详情页：正文、楼中楼回复、评论点赞、点赞收藏、分享卡片。
 class PostDetailPage extends StatefulWidget {
@@ -44,6 +45,19 @@ class _PostDetailPageState extends State<PostDetailPage> {
   Comment? _replyTo;
 
   @override
+  void initState() {
+    super.initState();
+    // 键盘弹出来就把表情面板收掉，两者抢位置会把输入框顶出屏幕
+    _commentFocus.addListener(_onFocusChanged);
+  }
+
+  void _onFocusChanged() {
+    if (_commentFocus.hasFocus && _showEmoji && mounted) {
+      setState(() => _showEmoji = false);
+    }
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_commentsRequested) return;
@@ -72,11 +86,16 @@ class _PostDetailPageState extends State<PostDetailPage> {
       selection: TextSelection.collapsed(offset: start + emoji.length),
     );
     if (mounted) setState(() {});
-    _commentFocus.requestFocus();
   }
 
   void _toggleEmoji() {
-    setState(() => _showEmoji = !_showEmoji);
+    final opening = !_showEmoji;
+    setState(() => _showEmoji = opening);
+    if (opening) {
+      _commentFocus.unfocus(); // 先收键盘，表情面板才有地方显示
+    } else {
+      _commentFocus.requestFocus();
+    }
   }
 
   void _closeEmoji() {
@@ -151,6 +170,18 @@ class _PostDetailPageState extends State<PostDetailPage> {
     });
   }
 
+  void _openAuthor() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => UserProfilePage(
+          authorId: widget.post.authorId,
+          authorName: widget.post.authorName,
+          avatar: widget.post.authorAvatar,
+        ),
+      ),
+    );
+  }
+
   Future<void> _toggleCommentLike(Comment c) async {
     final store = ListenableProvider.of(context).comments;
     final pending = store.toggleLike(c.id);
@@ -212,7 +243,7 @@ class _PostDetailPageState extends State<PostDetailPage> {
                 ),
                 const Spacer(),
                 Text(
-                  widget.post.time,
+                  widget.post.timeText,
                   style: const TextStyle(color: Colors.white70, fontSize: 11),
                 ),
               ],
@@ -293,29 +324,40 @@ class _PostDetailPageState extends State<PostDetailPage> {
           ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(AppSpacing.paddingPage),
+      body: Column(
         children: [
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.all(AppSpacing.paddingPage),
+              children: [
           Row(
             children: [
-              CircleAvatar(
-                radius: 18,
-                backgroundColor:
-                    Theme.of(context).colorScheme.primaryContainer,
-                child: Icon(Icons.person,
-                    size: 18,
-                    color: Theme.of(context).colorScheme.primary),
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: _openAuthor,
+                child: CircleAvatar(
+                  radius: 18,
+                  backgroundColor:
+                      Theme.of(context).colorScheme.primaryContainer,
+                  child: Icon(Icons.person,
+                      size: 18,
+                      color: Theme.of(context).colorScheme.primary),
+                ),
               ),
               const SizedBox(width: AppSpacing.gapSmall),
               Expanded(
-                child: Column(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _openAuthor,
+                  child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(widget.post.authorName,
                         style: AppTextStyles.titleCardStyle(context)),
-                    Text(widget.post.time,
+                    Text(widget.post.timeText,
                         style: AppTextStyles.captionStyle(context)),
                   ],
+                ),
                 ),
               ),
               if (widget.post.tag != null)
@@ -427,20 +469,38 @@ class _PostDetailPageState extends State<PostDetailPage> {
                   onLike: _toggleCommentLike,
                   onReply: (target) => setState(() => _replyTo = target),
                 )),
+              ],
+            ),
+          ),
+          _buildComposer(context),
         ],
       ),
-      bottomNavigationBar: BottomAppBar(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+    );
+  }
+
+  /// 评论输入条：输入框和发送键始终固定在最下面，表情面板 / 图片预览都在它上面，
+  /// 不再用 BottomAppBar（它高度固定，内容一多发送键就被裁掉，键盘一顶更按不到）。
+  Widget _buildComposer(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final panelMax = (MediaQuery.of(context).size.height * 0.38).clamp(150.0, 240.0);
+
+    return Container(
+      decoration: BoxDecoration(
+        color: scheme.surface,
+        border: Border(top: BorderSide(color: scheme.outlineVariant)),
+      ),
+      child: SafeArea(
+        top: false,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             if (_replyTo != null)
               Container(
-                margin: const EdgeInsets.only(bottom: 4),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                width: double.infinity,
+                margin: const EdgeInsets.fromLTRB(10, 6, 10, 0),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                 decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.primaryContainer,
+                  color: scheme.primaryContainer,
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Row(
@@ -448,26 +508,33 @@ class _PostDetailPageState extends State<PostDetailPage> {
                     Expanded(
                       child: Text(
                         '回复 ${_replyTo!.authorName}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: AppTextStyles.captionStyle(context),
                       ),
                     ),
                     GestureDetector(
                       onTap: () => setState(() => _replyTo = null),
-                      child: const Icon(Icons.close, size: 16),
+                      child: const Padding(
+                        padding: EdgeInsets.all(2),
+                        child: Icon(Icons.close, size: 16),
+                      ),
                     ),
                   ],
                 ),
               ),
             if (_images.isNotEmpty)
-              SizedBox(
-                height: 60,
+              Container(
+                height: 62,
+                margin: const EdgeInsets.only(top: 6),
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
                   itemCount: _images.length,
                   separatorBuilder: (_, __) => const SizedBox(width: 8),
                   itemBuilder: (context, i) => Stack(
                     children: [
-                      AppImage(path: _images[i], width: 60, height: 60, radius: 8),
+                      AppImage(path: _images[i], width: 56, height: 56, radius: 8),
                       Positioned(
                         right: 0,
                         top: 0,
@@ -479,8 +546,7 @@ class _PostDetailPageState extends State<PostDetailPage> {
                               shape: BoxShape.circle,
                             ),
                             padding: const EdgeInsets.all(2),
-                            child: const Icon(Icons.close,
-                                size: 13, color: Colors.white),
+                            child: const Icon(Icons.close, size: 12, color: Colors.white),
                           ),
                         ),
                       ),
@@ -490,13 +556,11 @@ class _PostDetailPageState extends State<PostDetailPage> {
               ),
             if (_showEmoji)
               Container(
-                margin: const EdgeInsets.only(bottom: 6),
-                padding: const EdgeInsets.all(8),
+                constraints: BoxConstraints(maxHeight: panelMax),
+                margin: const EdgeInsets.fromLTRB(10, 6, 10, 0),
+                padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
                 decoration: BoxDecoration(
-                  color: Theme.of(context)
-                      .colorScheme
-                      .primaryContainer
-                      .withValues(alpha: 0.5),
+                  color: scheme.primaryContainer.withValues(alpha: 0.45),
                   borderRadius: BorderRadius.circular(AppSpacing.radiusCard),
                 ),
                 child: Column(
@@ -509,15 +573,16 @@ class _PostDetailPageState extends State<PostDetailPage> {
                         IconButton(
                           visualDensity: VisualDensity.compact,
                           onPressed: _closeEmoji,
-                          icon: const Icon(Icons.close, size: 18),
-                          tooltip: '收起表情',
+                          icon: const Icon(Icons.keyboard_outlined, size: 18),
+                          tooltip: '收起表情，回到键盘',
                         ),
                       ],
                     ),
-                    SizedBox(
-                      height: 150,
+                    Flexible(
                       child: GridView.builder(
-                        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                        padding: EdgeInsets.zero,
+                        gridDelegate:
+                            const SliverGridDelegateWithMaxCrossAxisExtent(
                           maxCrossAxisExtent: 44,
                           mainAxisSpacing: 4,
                           crossAxisSpacing: 4,
@@ -527,8 +592,7 @@ class _PostDetailPageState extends State<PostDetailPage> {
                           borderRadius: BorderRadius.circular(8),
                           onTap: () => _insertEmoji(_emojis[i]),
                           child: Center(
-                            child: Text(_emojis[i],
-                                style: const TextStyle(fontSize: 22)),
+                            child: Text(_emojis[i], style: const TextStyle(fontSize: 22)),
                           ),
                         ),
                       ),
@@ -536,77 +600,77 @@ class _PostDetailPageState extends State<PostDetailPage> {
                   ],
                 ),
               ),
-            Row(
-              children: [
-                IconButton(
-                  onPressed: _toggleEmoji,
-                  icon: Icon(
-                    _showEmoji
-                        ? Icons.keyboard_outlined
-                        : Icons.emoji_emotions_outlined,
-                    color: Theme.of(context).colorScheme.outline,
-                  ),
-                  tooltip: '表情',
-                ),
-                IconButton(
-                  onPressed: _pickImage,
-                  icon: Icon(
-                    Icons.image_outlined,
-                    color: Theme.of(context).colorScheme.outline,
-                  ),
-                  tooltip: '发图片',
-                ),
-                Expanded(
-                  child: Container(
-                    height: 42,
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.primaryContainer,
-                      borderRadius: BorderRadius.circular(AppSpacing.radiusButton),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 6, 6, 8),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    onPressed: _toggleEmoji,
+                    icon: Icon(
+                      _showEmoji ? Icons.keyboard_alt_outlined : Icons.emoji_emotions_outlined,
+                      color: scheme.outline,
                     ),
-                    child: Align(
-                      alignment: Alignment.centerLeft,
+                    tooltip: '表情',
+                  ),
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    onPressed: _pickImage,
+                    icon: Icon(Icons.image_outlined, color: scheme.outline),
+                    tooltip: '发图片',
+                  ),
+                  Expanded(
+                    child: Container(
+                      constraints: const BoxConstraints(minHeight: 40),
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: scheme.primaryContainer,
+                        borderRadius: BorderRadius.circular(AppSpacing.radiusButton),
+                      ),
                       child: TextField(
                         controller: _commentController,
                         focusNode: _commentFocus,
                         onTap: _closeEmoji,
+                        minLines: 1,
+                        maxLines: 4,
+                        style: const TextStyle(fontSize: 14),
                         decoration: InputDecoration(
                           hintText: _replyTo == null
                               ? '写下你的评论…'
                               : '回复 ${_replyTo!.authorName}…',
                           border: InputBorder.none,
                           isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(vertical: 9),
                         ),
                         textInputAction: TextInputAction.send,
                         onSubmitted: (_) => _sendComment(),
                       ),
                     ),
                   ),
-                ),
-                const SizedBox(width: 4),
-                if (_sendHint != null)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 2),
-                    child: Text(
-                      _sendHint!,
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  const SizedBox(width: 2),
+                  if (_sendHint != null)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 2, bottom: 8),
+                      child: Text(
+                        _sendHint!,
+                        style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
                       ),
                     ),
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    onPressed: _sending ? null : _sendComment,
+                    icon: _sending
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : Icon(Icons.send, color: scheme.primary),
+                    tooltip: '发送',
                   ),
-                IconButton(
-                  onPressed: _sending ? null : _sendComment,
-                  icon: _sending
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : Icon(Icons.send,
-                          color: Theme.of(context).colorScheme.primary),
-                ),
-              ],
+                ],
+              ),
             ),
           ],
         ),
@@ -658,7 +722,7 @@ class _CommentTile extends StatelessWidget {
               Text(comment.authorName,
                   style: AppTextStyles.titleCardStyle(context)),
               const Spacer(),
-              Text(comment.time, style: AppTextStyles.captionStyle(context)),
+              Text(comment.timeText, style: AppTextStyles.captionStyle(context)),
             ],
           ),
           if (comment.content.isNotEmpty) ...[

@@ -410,7 +410,11 @@ class AuthGate extends StatelessWidget {
 }
 
 /// 轻量 ChangeNotifier 提供器（避免额外依赖 provider 包）
-class ListenableProvider extends InheritedWidget {
+///
+/// 内部订阅所有 store 的通知：任何一个 store 变了就换一份新的数据快照，
+/// 依赖它的页面自动重建。以前是纯 InheritedWidget，点赞/关注/收藏只改了内存、
+/// 界面不刷新，看起来就像「点了没反应」。
+class ListenableProvider extends StatefulWidget {
   final ChangeNotifier store;
   final ChangeNotifier records;
   final AuthStore auth;
@@ -422,6 +426,7 @@ class ListenableProvider extends InheritedWidget {
   final TrackStore tracks;
   final VideoStore videos;
   final FollowStore follow;
+  final Widget child;
 
   const ListenableProvider({
     super.key,
@@ -436,29 +441,121 @@ class ListenableProvider extends InheritedWidget {
     required this.tracks,
     required this.videos,
     required this.follow,
-    required super.child,
+    required this.child,
   });
 
-  static ListenableProvider of(BuildContext context) {
-    final widget =
-        context.dependOnInheritedWidgetOfExactType<ListenableProvider>();
-    assert(widget != null, 'ListenableProvider not found in context');
-    return widget!;
+  static _ProviderData of(BuildContext context) {
+    final scope = context.dependOnInheritedWidgetOfExactType<_ProviderScope>();
+    assert(scope != null, 'ListenableProvider not found in context');
+    return scope!.data;
   }
 
   @override
-  bool updateShouldNotify(ListenableProvider oldWidget) =>
-      store != oldWidget.store ||
-      records != oldWidget.records ||
-      auth != oldWidget.auth ||
-      posts != oldWidget.posts ||
-      comments != oldWidget.comments ||
-      news != oldWidget.news ||
-      user != oldWidget.user ||
-      userAlbums != oldWidget.userAlbums ||
-      tracks != oldWidget.tracks ||
-      videos != oldWidget.videos ||
-      follow != oldWidget.follow;
+  State<ListenableProvider> createState() => _ListenableProviderState();
+}
+
+/// 页面拿到的数据快照（字段和旧版 ListenableProvider 一致）
+class _ProviderData {
+  final ChangeNotifier store;
+  final ChangeNotifier records;
+  final AuthStore auth;
+  final PostStore posts;
+  final CommentStore comments;
+  final NewsStore news;
+  final UserStore user;
+  final UserAlbumStore userAlbums;
+  final TrackStore tracks;
+  final VideoStore videos;
+  final FollowStore follow;
+
+  const _ProviderData({
+    required this.store,
+    required this.records,
+    required this.auth,
+    required this.posts,
+    required this.comments,
+    required this.news,
+    required this.user,
+    required this.userAlbums,
+    required this.tracks,
+    required this.videos,
+    required this.follow,
+  });
+}
+
+class _ProviderScope extends InheritedWidget {
+  final _ProviderData data;
+
+  const _ProviderScope({required this.data, required super.child});
+
+  @override
+  bool updateShouldNotify(_ProviderScope oldWidget) => data != oldWidget.data;
+}
+
+class _ListenableProviderState extends State<ListenableProvider> {
+  late _ProviderData _data;
+  final List<ChangeNotifier> _sources = [];
+  bool _refreshScheduled = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _data = _snapshot();
+    _sources.addAll([
+      widget.store,
+      widget.records,
+      widget.auth,
+      widget.posts,
+      widget.comments,
+      widget.news,
+      widget.user,
+      widget.userAlbums,
+      widget.tracks,
+      widget.videos,
+      widget.follow,
+    ]);
+    for (final s in _sources) {
+      s.addListener(_onStoreChanged);
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final s in _sources) {
+      s.removeListener(_onStoreChanged);
+    }
+    super.dispose();
+  }
+
+  _ProviderData _snapshot() => _ProviderData(
+        store: widget.store,
+        records: widget.records,
+        auth: widget.auth,
+        posts: widget.posts,
+        comments: widget.comments,
+        news: widget.news,
+        user: widget.user,
+        userAlbums: widget.userAlbums,
+        tracks: widget.tracks,
+        videos: widget.videos,
+        follow: widget.follow,
+      );
+
+  void _onStoreChanged() {
+    // 数据变化常常发生在构建过程中，推到下一帧再刷新，避免 build 里 setState
+    if (!mounted || _refreshScheduled) return;
+    _refreshScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _refreshScheduled = false;
+      if (!mounted) return;
+      setState(() => _data = _snapshot());
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _ProviderScope(data: _data, child: widget.child);
+  }
 }
 
 class MainScaffold extends StatefulWidget {

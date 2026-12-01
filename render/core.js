@@ -10,6 +10,39 @@ function envGet(name, fallback) {
 const INVITE_FREE = envGet("INVITE_FREE") === "1";
 const SURVEY_KEY = envGet("SURVEY_KEY", "swifties-survey-2026");
 
+// 把 ISO 时间格式化成中文相对时间：刚刚 / 5 分钟前 / 3 小时前 / 昨天 21:30 / 11月30日 / 2025年11月30日
+function relTime(iso, now = Date.now()) {
+  if (!iso) return "";
+  const t = Date.parse(iso);
+  if (!Number.isFinite(t)) return "";
+  const diff = Math.max(0, now - t);
+  const min = 60 * 1000;
+  const hour = 60 * min;
+  const day = 24 * hour;
+  if (diff < min) return "刚刚";
+  if (diff < hour) return `${Math.floor(diff / min)} 分钟前`;
+  if (diff < day) return `${Math.floor(diff / hour)} 小时前`;
+  const d = new Date(t);
+  const nowD = new Date(now);
+  const hm = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  const sameYear = d.getFullYear() === nowD.getFullYear();
+  const todayStart = new Date(nowD.getFullYear(), nowD.getMonth(), nowD.getDate()).getTime();
+  if (t >= todayStart - day) return `昨天 ${hm}`;
+  if (sameYear) return `${d.getMonth() + 1}月${d.getDate()}日`;
+  return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`;
+}
+
+// 读取时统一把 time 换成真实相对时间：库里存的一直是写死的「刚刚」
+function withRelTime(item) {
+  if (!item) return item;
+  const rel = relTime(item.createdAt);
+  return rel ? { ...item, time: rel } : item;
+}
+
+// 长视频按 8MB 分片存进数据仓（令牌只有 contents 权限），播放时按 Range 拼回来
+const VIDEO_PART_SIZE = 8 * 1024 * 1024;
+const MAX_VIDEO_TOTAL = 60 * 1024 * 1024;
+
 function bytesToBase64(bytes) {
   let bin = "";
   const chunk = 0x8000;
@@ -259,7 +292,7 @@ async function route(req) {
   // ——— 帖子 ———
   if (route === "/api/posts" && req.method === "GET") {
     const limit = Number(url.searchParams.get("limit") || 50);
-    return json(200, { items: db.posts.slice(0, limit) });
+    return json(200, { items: db.posts.slice(0, limit).map(withRelTime) });
   }
 
   if (route === "/api/posts" && req.method === "POST") {
@@ -310,7 +343,7 @@ async function route(req) {
   {
     const m = route.match(/^\/api\/posts\/([^/]+)\/comments$/);
     if (m && req.method === "GET") {
-      return json(200, { items: db.comments.filter((c) => c.postId === m[1]) });
+      return json(200, { items: db.comments.filter((c) => c.postId === m[1]).map(withRelTime) });
     }
     if (m && req.method === "POST") {
       const body = await readBody(req);
@@ -356,16 +389,11 @@ async function route(req) {
   }
 
   // ——— 视频 ———
-  // —— 视频直传 GitHub Releases：给已登录用户下发上传凭据 ——
-  // token 存在服务端环境变量里，不进 APK；用户拿不到就不用登录。
+  // —— 视频上传参数：只回上限，不下发任何令牌 ——
   if (route === "/api/video/upload-config" && req.method === "GET") {
     const viewer = currentUser(req);
     if (!viewer) return json(401, { message: "先登录再上传视频" });
-    const ghToken = String(envGet("GH_MEDIA_TOKEN", "") || "").trim();
-    const repo = String(envGet("GH_MEDIA_REPO", "Chou415/hi-swifties-media")).trim();
-    const tag = String(envGet("GH_MEDIA_TAG", "videos")).trim();
-    if (!ghToken) return json(503, { message: "超过 4.5MB 的大视频通道还没开，先剪到 4.5MB 以内，或贴外链" });
-    return json(200, { repo, tag, token: ghToken });
+    return json(200, { maxBytes: MAX_VIDEO_TOTAL, partSize: VIDEO_PART_SIZE });
   }
 
   if (route === "/api/videos" && req.method === "GET") {
@@ -521,7 +549,7 @@ async function route(req) {
     }
   }
 
-  // ——— 小视频直传站内（原始二进制，≤5MB，Netlify 请求体上限决定）———
+  // ——— 视频直传：小片段存单文件，长视频按 8MB 分片存 ———
   if (route === "/api/video/upload" && req.method === "POST") {
     const viewer = currentUser(req);
     if (!viewer) return json(401, { message: "先登录再上传视频" });
@@ -533,17 +561,101 @@ async function route(req) {
       return json(400, { message: "没收到视频内容" });
     }
     if (!bytes.length) return json(400, { message: "没收到视频内容" });
-    if (bytes.length > MAX_VIDEO_UPLOAD) {
-      return json(400, {
-        message: "这条视频超过 4.5MB，站内放不下：剪到 15 秒左右再传，或者贴外链",
+    if (bytes.length > MAX_VIDEO_TOTAL) {
+      return json(413, {
+        message: "这条视频超过 60MB，用剪映压到 720p 或剪短一点再传",
         tooLarge: true,
-        maxBytes: MAX_VIDEO_UPLOAD,
+        maxBytes: MAX_VIDEO_TOTAL,
       });
     }
     const ext = ct.includes("webm") ? "webm" : ct.includes("quicktime") ? "mov" : "mp4";
-    const fileName = `${uid()}.${ext}`;
-    await storage.set(`uploads/${fileName}`, bytesToBase64(bytes));
-    return json(200, { url: "/uploads/" + fileName, size: bytes.length });
+    const id = uid();
+
+    if (bytes.length <= MAX_VIDEO_UPLOAD) {
+      const fileName = `${id}.${ext}`;
+      await storage.set(`uploads/${fileName}`, bytesToBase64(bytes));
+      return json(200, { url: "/uploads/" + fileName, size: bytes.length, channel: "inline" });
+    }
+
+    // 长视频：切成 8MB 一片，每片单独写，避免单次请求体过大
+    const parts = Math.ceil(bytes.length / VIDEO_PART_SIZE);
+    for (let i = 0; i < parts; i++) {
+      const slice = bytes.subarray(i * VIDEO_PART_SIZE, Math.min((i + 1) * VIDEO_PART_SIZE, bytes.length));
+      await storage.set(`videos/${id}/part-${i}`, bytesToBase64(slice));
+    }
+    await storage.set(`videos/${id}/meta`, JSON.stringify({ size: bytes.length, parts, mime: `video/${ext === "mov" ? "quicktime" : ext}`, ext }));
+    return json(200, { url: `/v/${id}.${ext}`, size: bytes.length, channel: "chunked" });
+  }
+
+  // ——— 长视频播放：按 Range 请求拼分片，播放器才能拖进度 ———
+  {
+    const m = route.match(/^\/v\/([^/]+)\.(mp4|webm|mov)$/);
+    if (m && (req.method === "GET" || req.method === "HEAD")) {
+      const id = m[1];
+      const rawMeta = await storage.get(`videos/${id}/meta`);
+      if (!rawMeta) return json(404, { message: "视频不存在" });
+      let meta;
+      try {
+        meta = JSON.parse(typeof rawMeta === "string" ? rawMeta : new TextDecoder().decode(rawMeta));
+      } catch {
+        return json(500, { message: "视频索引损坏" });
+      }
+      const size = Number(meta.size || 0);
+      const partCount = Number(meta.parts || 0);
+      const type = meta.mime || "video/mp4";
+      const headers = {
+        ...CORS,
+        "Content-Type": type,
+        "Accept-Ranges": "bytes",
+        "Cache-Control": "public, max-age=3600",
+      };
+
+      let start = 0;
+      let end = size - 1;
+      let status = 200;
+      const range = String(req.headers.get("range") || "");
+      const rm = range.match(/bytes=(\d*)-(\d*)/);
+      if (rm) {
+        if (rm[1]) start = Number(rm[1]);
+        if (rm[2]) end = Number(rm[2]);
+        if (!rm[1] && rm[2]) start = Math.max(0, size - Number(rm[2]));
+        end = Math.min(end, size - 1);
+        if (!Number.isFinite(start) || start < 0) start = 0;
+        if (start > end) {
+          return new Response(null, { status: 416, headers: { ...headers, "Content-Range": `bytes */${size}` } });
+        }
+        status = 206;
+        headers["Content-Range"] = `bytes ${start}-${end}/${size}`;
+      }
+      headers["Content-Length"] = String(end - start + 1);
+
+      if (req.method === "HEAD") {
+        return new Response(null, { status, headers });
+      }
+
+      const first = Math.floor(start / VIDEO_PART_SIZE);
+      const last = Math.floor(end / VIDEO_PART_SIZE);
+      const chunks = [];
+      for (let p = first; p <= last && p < partCount; p++) {
+        const b64 = await storage.get(`videos/${id}/part-${p}`);
+        if (!b64) continue;
+        const bin = atob(typeof b64 === "string" ? b64 : new TextDecoder().decode(b64));
+        const buf = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+        const partStart = p * VIDEO_PART_SIZE;
+        const from = Math.max(0, start - partStart);
+        const to = Math.min(buf.length, end - partStart + 1);
+        chunks.push(buf.subarray(from, to));
+      }
+      const total = chunks.reduce((n, c) => n + c.length, 0);
+      const out = new Uint8Array(total);
+      let at = 0;
+      for (const c of chunks) {
+        out.set(c, at);
+        at += c.length;
+      }
+      return new Response(out, { status, headers });
+    }
   }
 
   // ——— 上传（Blob 存 base64，单文件 5MB 上限）———

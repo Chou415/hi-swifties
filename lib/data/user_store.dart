@@ -188,8 +188,16 @@ class UserStore extends ChangeNotifier {
       this.bio = bio!.trim();
       changed = true;
     }
-    if (avatarPath.isEmpty && (avatar ?? '').trim().isNotEmpty) {
-      avatarPath = avatar!.trim();
+    final remoteAvatar = (avatar ?? '').trim();
+    // 服务端只认 http 头像；本机这份如果是旧的文件路径（重装/清缓存后就失效了），
+    // 必须被线上地址覆盖，否则个人主页会一直空白。
+    final localAvatarIsDead = avatarPath.isEmpty ||
+        (!avatarPath.startsWith('http') && !avatarPath.startsWith('assets/'));
+    if (remoteAvatar.startsWith('http') && localAvatarIsDead) {
+      avatarPath = remoteAvatar;
+      changed = true;
+    } else if (avatarPath.isEmpty && remoteAvatar.isNotEmpty) {
+      avatarPath = remoteAvatar;
       changed = true;
     }
     if (!changed) return;

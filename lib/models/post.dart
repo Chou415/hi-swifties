@@ -1,3 +1,5 @@
+import '../utils/time_text.dart';
+
 /// 社区帖子模型
 class Post {
   final String id;
@@ -11,6 +13,7 @@ class Post {
   final int likes; // 点赞数
   final int comments; // 评论数
   final int bookmarks; // 收藏数
+  final DateTime? createdAt; // 真实发布时间，用来算相对时间
 
   const Post({
     required this.id,
@@ -24,20 +27,25 @@ class Post {
     required this.likes,
     required this.comments,
     required this.bookmarks,
+    this.createdAt,
   });
+
+  /// 展示用发布时间：优先按 createdAt 算，老数据退回原本文案
+  String get timeText => relativeTime(createdAt, fallback: time);
 
   factory Post.fromJson(Map<String, dynamic> json) => Post(
         id: json['id'] as String,
         authorId: json['authorId']?.toString() ?? '',
         authorName: json['authorName'] as String,
         authorAvatar: json['authorAvatar'] as String,
-        time: json['time'] as String,
+        time: json['time']?.toString() ?? '',
         content: json['content'] as String,
         images: (json['images'] as List<dynamic>).cast<String>(),
         tag: json['tag'] as String?,
         likes: json['likes'] as int,
         comments: json['comments'] as int,
         bookmarks: json['bookmarks'] as int,
+        createdAt: parseTime(json['createdAt']),
       );
 
   Map<String, dynamic> toJson() => {
@@ -51,5 +59,6 @@ class Post {
         'likes': likes,
         'comments': comments,
         'bookmarks': bookmarks,
+        if (createdAt != null) 'createdAt': createdAt!.toIso8601String(),
       };
 }

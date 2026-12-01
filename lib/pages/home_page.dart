@@ -16,6 +16,7 @@ import 'compose_post_page.dart';
 import 'news_page.dart';
 import 'post_detail_page.dart';
 import 'search_page.dart';
+import 'user_profile_page.dart';
 import 'video_feed_page.dart';
 
 /// 首页 · 社交动态流：手写标题 + Story 环 + 三档切换 + 图文/视频混排
@@ -73,14 +74,14 @@ class _HomePageState extends State<HomePage> {
         child: ListView(
           padding: EdgeInsets.only(bottom: kIsWeb ? 172 : 110),
           children: [
-            _header(context, user.avatarPath),
+            _header(context, _myAvatar(user.avatarPath, provider)),
             const SizedBox(height: 14),
             _stories(),
             const SizedBox(height: 16),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: SegmentedPill(
-                labels: const ['For you', 'Following', 'Clips'],
+                labels: const ['推荐', '关注', '视频'],
                 index: _tab,
                 onChanged: (i) => setState(() => _tab = i),
               ),
@@ -94,10 +95,19 @@ class _HomePageState extends State<HomePage> {
                   _FeedPostCard(
                     post: item,
                     followed: isFollowed(item.authorId, item.authorName),
-                    onFollow: () {
-                      provider.follow.toggle(
+                    onFollow: () async {
+                      final following = await provider.follow.toggle(
                         authorId: item.authorId,
                         authorName: item.authorName,
+                      );
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          duration: const Duration(seconds: 2),
+                          content: Text(following
+                              ? '已关注 ${item.authorName}'
+                              : '已取消关注 ${item.authorName}'),
+                        ),
                       );
                     },
                   )
@@ -113,6 +123,16 @@ class _HomePageState extends State<HomePage> {
         ),
       ),
     );
+  }
+
+  /// 自己头像：本机路径失效时用线上地址，避免首页右上角一直是灰头像
+  String _myAvatar(String local, dynamic provider) {
+    final remote = (provider.auth.remoteUser?.avatar as String?) ?? '';
+    if (remote.startsWith('http') &&
+        (local.isEmpty || (!local.startsWith('http') && !local.startsWith('assets/')))) {
+      return remote;
+    }
+    return local.isNotEmpty ? local : remote;
   }
 
   /// 图文与视频交替：每 2 条帖子插 1 条视频
@@ -160,7 +180,7 @@ class _HomePageState extends State<HomePage> {
   Widget _stories() {
     final items = <Widget>[
       StoryBubble(
-        label: 'Your story',
+        label: '我的故事',
         imagePath: 'assets/banners/eras_collage.jpg',
         showPlus: true,
         onTap: () => _push(const ComposePostPage()),
@@ -228,7 +248,12 @@ class _FeedPostCard extends StatelessWidget {
     final liked = provider.posts.isLiked(post.id);
     final bookmarked = provider.posts.isBookmarked(post.id);
 
-    return Container(
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => PostDetailPage(post: post)),
+      ),
+      child: Container(
       margin: const EdgeInsets.fromLTRB(16, 0, 16, 14),
       padding: const EdgeInsets.fromLTRB(14, 14, 14, 8),
       decoration: BoxDecoration(
@@ -247,11 +272,23 @@ class _FeedPostCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              ClipOval(
-                child: AppImage(
-                  path: post.authorAvatar,
-                  width: 38,
-                  height: 38,
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => UserProfilePage(
+                      authorId: post.authorId,
+                      authorName: post.authorName,
+                      avatar: post.authorAvatar,
+                    ),
+                  ),
+                ),
+                child: ClipOval(
+                  child: AppImage(
+                    path: post.authorAvatar,
+                    width: 38,
+                    height: 38,
+                  ),
                 ),
               ),
               const SizedBox(width: 10),
@@ -262,14 +299,26 @@ class _FeedPostCard extends StatelessWidget {
                     Row(
                       children: [
                         Flexible(
-                          child: Text(
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => UserProfilePage(
+                                  authorId: post.authorId,
+                                  authorName: post.authorName,
+                                  avatar: post.authorAvatar,
+                                ),
+                              ),
+                            ),
+                            child: Text(
                             post.authorName,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 14.5,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.textPrimary,
+                              style: const TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.textPrimary,
+                              ),
                             ),
                           ),
                         ),
@@ -282,7 +331,7 @@ class _FeedPostCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      post.time,
+                      post.timeText,
                       style: const TextStyle(
                         fontSize: 11,
                         color: AppColors.textHint,
@@ -292,9 +341,20 @@ class _FeedPostCard extends StatelessWidget {
                 ),
               ),
               if (!followed)
-                GradientPillButton(label: 'Follow', onTap: onFollow)
+                GradientPillButton(label: '关注', onTap: onFollow)
               else
-                const Icon(Icons.more_horiz, color: AppColors.textHint),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: AppColors.primarySoft),
+                  ),
+                  child: const Text(
+                    '已关注',
+                    style: TextStyle(fontSize: 12, color: AppColors.primary),
+                  ),
+                ),
             ],
           ),
           const SizedBox(height: 10),
@@ -332,7 +392,7 @@ class _FeedPostCard extends StatelessWidget {
               _ActButton(
                 icon: liked ? Icons.favorite : Icons.favorite_border,
                 color: liked ? const Color(0xFFF2635F) : AppColors.textSecondary,
-                label: '${post.likes} Likes',
+                label: '${provider.posts.likesOf(post)} 赞',
                 onTap: () {
                   provider.posts.toggleLike(post.id);
                 },
@@ -340,7 +400,7 @@ class _FeedPostCard extends StatelessWidget {
               const SizedBox(width: 14),
               _ActButton(
                 icon: Icons.chat_bubble_outline,
-                label: '${post.comments} Comments',
+                label: '${post.comments} 评论',
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute(builder: (_) => PostDetailPage(post: post)),
                 ),
@@ -363,6 +423,7 @@ class _FeedPostCard extends StatelessWidget {
             ],
           ),
         ],
+      ),
       ),
     );
   }

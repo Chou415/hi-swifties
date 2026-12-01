@@ -2,6 +2,8 @@ package com.example.hi_swifties
 
 import android.app.Activity
 import android.content.ContentValues
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -192,10 +194,79 @@ class MainActivity : FlutterActivity() {
                 result.error("READ_FAIL", "读取图片失败", null)
                 return
             }
-            input.use { stream -> stream.copyTo(target.outputStream()) }
+            // 手机原图动辄 5-10MB，上传必然超时。这里先压到长边 1600、JPEG 82，
+            // 一般只剩 200-500KB，发帖、换头像、评论配图都能一次传上去。
+            val saved = input.use { stream -> compressToFile(stream, target) }
+            if (!saved) {
+                result.error("COPY_FAIL", "图片压缩失败，换一张试试", null)
+                return
+            }
             result.success(target.absolutePath)
         } catch (e: Exception) {
             result.error("COPY_FAIL", e.message ?: "保存图片失败", null)
+        }
+    }
+
+    /// 把输入流里的图片解码、等比缩到长边 1600、按 JPEG 82 存盘。
+    /// 解码失败时退回原始字节复制，保证不会因为压缩把图弄丢。
+    private fun compressToFile(input: java.io.InputStream, target: File): Boolean {
+        val raw = try {
+            input.readBytes()
+        } catch (e: Exception) {
+            return false
+        }
+        if (raw.isEmpty()) return false
+
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(raw, 0, raw.size, bounds)
+
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            return try {
+                FileOutputStream(target).use { it.write(raw) }
+                true
+            } catch (e: Exception) {
+                false
+            }
+        }
+
+        var sample = 1
+        var longest = maxOf(bounds.outWidth, bounds.outHeight)
+        while (longest / sample > 1600) sample *= 2
+
+        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+        val decoded = try {
+            BitmapFactory.decodeByteArray(raw, 0, raw.size, opts)
+        } catch (e: OutOfMemoryError) {
+            null
+        } ?: return try {
+            FileOutputStream(target).use { it.write(raw) }
+            true
+        } catch (e: Exception) {
+            false
+        }
+
+        val scale = 1600f / maxOf(decoded.width, decoded.height)
+        val bmp = if (scale < 1f) {
+            Bitmap.createScaledBitmap(
+                decoded,
+                (decoded.width * scale).toInt().coerceAtLeast(1),
+                (decoded.height * scale).toInt().coerceAtLeast(1),
+                true
+            )
+        } else {
+            decoded
+        }
+
+        return try {
+            FileOutputStream(target).use { out ->
+                bmp.compress(Bitmap.CompressFormat.JPEG, 82, out)
+            }
+            true
+        } catch (e: Exception) {
+            false
+        } finally {
+            if (bmp != decoded) bmp.recycle()
+            decoded.recycle()
         }
     }
 }

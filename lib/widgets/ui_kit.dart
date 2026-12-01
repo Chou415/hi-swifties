@@ -280,7 +280,7 @@ class StoryBubble extends StatelessWidget {
                           border: Border.all(color: Colors.white, width: 1.2),
                         ),
                         child: const Text(
-                          'LIVE',
+                          '直播',
                           style: TextStyle(
                             fontSize: 7.5,
                             height: 1.2,
