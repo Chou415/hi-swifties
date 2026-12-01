@@ -248,6 +248,25 @@ async function route(req) {
     return json(200, { token: user.token, user: publicUser(user) });
   }
 
+  // 站长重置会员密码：用户忘了密码就找站长，不用手动改数据文件。
+  if (route === "/auth/reset-password" && req.method === "POST") {
+    const key = String(req.headers.get("x-survey-key") || url.searchParams.get("key") || "");
+    if (key !== SURVEY_KEY) return json(403, { message: "无权操作" });
+    const body = await readBody(req);
+    const email = String(body.email || "").trim().toLowerCase();
+    const password = String(body.password || "");
+    if (!email) return json(400, { message: "请填写邮箱" });
+    if (password.length < 6) return json(400, { message: "新密码至少 6 位" });
+    const user = db.users.find((u) => u.email === email);
+    if (!user) return json(404, { message: "没有这个账号" });
+    user.salt = [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, "0")).join("");
+    user.passwordHash = await hashPassword(password, user.salt);
+    // 换密码后旧会话全部作废，避免别人拿旧 token 继续用
+    user.token = [...crypto.getRandomValues(new Uint8Array(24))].map((b) => b.toString(16).padStart(2, "0")).join("");
+    await saveDb();
+    return json(200, { ok: true, email: user.email });
+  }
+
   if (route === "/auth/me" && req.method === "GET") {
     const user = currentUser(req);
     if (!user) return json(401, { message: "登录已过期" });
