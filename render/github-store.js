@@ -25,7 +25,18 @@ async function ghGet(key) {
   if (r.status === 404) return null;
   if (!r.ok) throw new Error(`GitHub 读取失败：${r.status}`);
   const j = await r.json();
-  return decodeURIComponent(escape(atob(j.content)));
+  // 小文件：contents API 把内容放在 content（base64 包裹）里，解一层还原原文。
+  if (j.content) return decodeURIComponent(escape(atob(j.content)));
+  // 大文件（视频分片、大图）：contents API 不下发 content 字段，
+  // 回退到 raw download_url 直接拉原文，这里不能再做 base64 解码。
+  if (j.download_url) {
+    const raw = await fetch(j.download_url, {
+      headers: { Authorization: `Bearer ${TOKEN}` },
+    });
+    if (!raw.ok) throw new Error(`GitHub raw 读取失败：${raw.status}`);
+    return await raw.text();
+  }
+  return null;
 }
 
 async function ghSet(key, content) {
