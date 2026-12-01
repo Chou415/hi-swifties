@@ -329,11 +329,7 @@ class _ProfilePageState extends State<ProfilePage> {
                       title: '检查更新',
                       trailing: 'v$kAppVersion',
                       onTap: _checkUpdate,
-                    ),
-                    _Entry(
-                      icon: Icons.admin_panel_settings_outlined,
-                      title: '版本发布（站长）',
-                      onTap: () => _open(const ReleaseAdminPage()),
+                      onLongPress: () => _open(const ReleaseAdminPage()),
                     ),
                     _Entry(
                       icon: Icons.logout,
@@ -568,6 +564,7 @@ class _Entry extends StatelessWidget {
   final String title;
   final String? trailing;
   final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
   final bool danger;
 
   const _Entry({
@@ -575,6 +572,7 @@ class _Entry extends StatelessWidget {
     required this.title,
     this.trailing,
     this.onTap,
+    this.onLongPress,
     this.danger = false,
   });
 
@@ -583,6 +581,7 @@ class _Entry extends StatelessWidget {
     final color = danger ? const Color(0xFFD9534F) : AppColors.textSecondary;
     return InkWell(
       onTap: onTap,
+      onLongPress: onLongPress,
       borderRadius: BorderRadius.circular(12),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
