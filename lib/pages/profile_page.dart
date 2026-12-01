@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import '../data/favorite_store.dart';
@@ -90,7 +91,7 @@ class _ProfilePageState extends State<ProfilePage> {
       body: SafeArea(
         bottom: false,
         child: ListView(
-          padding: const EdgeInsets.only(bottom: 110),
+          padding: EdgeInsets.only(bottom: kIsWeb ? 172 : 110),
           children: [
             // 标题栏
             Padding(

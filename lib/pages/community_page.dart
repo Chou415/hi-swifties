@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import '../data/post_store.dart';
@@ -72,7 +73,8 @@ class _CommunityPageState extends State<CommunityPage> {
     }
 
     return ListView.separated(
-      padding: const EdgeInsets.all(AppSpacing.paddingPage),
+      padding: EdgeInsets.all(AppSpacing.paddingPage)
+          .copyWith(bottom: kIsWeb ? 172 : AppSpacing.paddingPage),
       itemCount: items.length,
       separatorBuilder: (_, __) => const SizedBox(height: AppSpacing.gapCard),
       itemBuilder: (context, i) {

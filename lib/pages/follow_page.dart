@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import '../data/follow_store.dart';
@@ -175,7 +176,8 @@ class _FollowPageState extends State<FollowPage>
     // 视频优先，帖子垫后，保持时间线观感
     final total = videos.length + posts.length;
     return ListView.separated(
-      padding: const EdgeInsets.all(AppSpacing.paddingPage),
+      padding: EdgeInsets.all(AppSpacing.paddingPage)
+          .copyWith(bottom: kIsWeb ? 172 : AppSpacing.paddingPage),
       itemCount: total,
       separatorBuilder: (_, __) => const SizedBox(height: AppSpacing.gapCard),
       itemBuilder: (context, i) {
@@ -200,7 +202,8 @@ class _FollowPageState extends State<FollowPage>
   ) {
     final followers = follow.followers;
     return ListView(
-      padding: const EdgeInsets.all(AppSpacing.paddingPage),
+      padding: EdgeInsets.all(AppSpacing.paddingPage)
+          .copyWith(bottom: kIsWeb ? 172 : AppSpacing.paddingPage),
       children: [
         if (followers.isEmpty)
           const _Empty(

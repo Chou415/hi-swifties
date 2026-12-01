@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import 'data/api_client.dart';
@@ -576,8 +577,10 @@ class _SoftBottomBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Web 端右下角有 Netlify 徽标（约 64px 高），把悬浮底栏整体抬高避开；APK 端保持原间距。
+    final bottomPad = kIsWeb ? 76.0 : 14.0;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+      padding: EdgeInsets.fromLTRB(16, 0, 16, bottomPad),
       child: Container(
         height: 62,
         decoration: BoxDecoration(
