@@ -1,7 +1,7 @@
 name: Build Web PWA
 
 # 把 Flutter 工程编译成 Web 版（PWA），供 iOS/Android/桌面浏览器直接访问。
-# 产物：build/web（可部署到任意静态托管），同时尝试发布到 GitHub Pages。
+# 产物：build/web；同时推到 web-dist 分支，并同步进后端 render/public 同源托管。
 on:
   workflow_dispatch:
     inputs:
@@ -14,8 +14,6 @@ on:
 
 permissions:
   contents: write
-  pages: write
-  id-token: write
 
 concurrency:
   group: web-pwa-${{ github.ref }}
@@ -57,11 +55,6 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: build/web
-
       # 把编译产物推到 web-dist 分支，便于直接取用/自行托管
       - name: Publish to web-dist branch
         run: |
@@ -75,15 +68,31 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-  deploy-pages:
-    needs: build-web
-    runs-on: ubuntu-latest
-    # 私有仓库的 Pages 需要付费计划；公开仓库可免费发布
-    if: github.event.repository.private == false
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+      # 同步到后端静态目录：接口与页面同源，iPhone/浏览器直接访问后端域名即可
+      - name: Sync PWA into backend static dir
+        run: |
+          set -e
+          SRC="$GITHUB_WORKSPACE/build/web"
+          DEST="$GITHUB_WORKSPACE/render/public"
+          rm -rf "$DEST"
+          mkdir -p "$DEST/canvaskit"
+          cp -a "$SRC/index.html" "$SRC/manifest.json" "$SRC/version.json" \
+                "$SRC/flutter_bootstrap.js" "$SRC/flutter.js" "$SRC/flutter_service_worker.js" \
+                "$SRC/favicon.png" "$SRC/main.dart.js" "$DEST"/
+          cp -a "$SRC/icons" "$SRC/assets" "$DEST"/
+          cp -a "$SRC/canvaskit/canvaskit.js" "$SRC/canvaskit/canvaskit.wasm" \
+                "$SRC/canvaskit/chromium" "$SRC/canvaskit/webparagraph" "$DEST"/canvaskit/
+          du -sh "$DEST"
+          cd "$GITHUB_WORKSPACE"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A render/public
+          if git diff --cached --quiet; then
+            echo "PWA 产物无变化，跳过提交"
+            exit 0
+          fi
+          git commit -m "chore(web): 同步 PWA 产物到后端静态目录 (${GITHUB_SHA::7})"
+          git pull --rebase origin master || true
+          git push "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:master
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

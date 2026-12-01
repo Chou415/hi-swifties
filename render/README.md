@@ -6,8 +6,15 @@
 
 - `core.js`：路由与业务逻辑，导出 `createHandler(storage)`；存储由注入适配器提供。
 - `github-store.js`：私有 GitHub 仓库持久化适配器（db.json + blobs/ 子目录）。
-- `server.js`：Node http 入口，把原生请求适配成 Web Request。
+- `server.js`：Node http 入口，把原生请求适配成 Web Request，并托管 `public/` 下的 Web 版页面。
+- `public/`：Flutter Web（PWA）编译产物，由 `.github/workflows/web-pwa.yml` 每次构建后自动同步；接口与页面同源，浏览器打开根路径即为 App。
 - `package.json`：零依赖，`npm start` 启动。
+
+## 静态托管
+
+- 根路径 `/` 返回 `public/index.html`；`/api`、`/auth`、`/admin`、`/uploads/`、`/v/`、`/health` 仍走接口。
+- 找不到带扩展名的文件返回 404，无扩展名路径回落 `index.html`（前端路由）。
+- 文本类资源（js/json/wasm 等）按 `Accept-Encoding: gzip` 压缩，压缩结果在进程内缓存。
 
 ## Render 配置
 
