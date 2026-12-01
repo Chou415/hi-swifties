@@ -123,10 +123,28 @@ class _SplashPageState extends State<SplashPage> with TickerProviderStateMixin {
                             const SizedBox(height: 22),
                             _SoundWave(controller: _wave),
                             const SizedBox(height: AppSpacing.gapMedium),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 26),
+                              child: Text(
+                                'Long live the walls we crashed through.',
+                                textAlign: TextAlign.center,
+                                style: AppTextStyles.captionStyle(context).copyWith(
+                                  color: Colors.white.withValues(alpha: 0.74),
+                                  fontSize: 13.5,
+                                  height: 1.5,
+                                  letterSpacing: 0.3,
+                                  fontStyle: FontStyle.italic,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 8),
                             Text(
-                              '2006 – 2026 · More Than Music',
-                              style: AppTextStyles.captionStyle(context)
-                                  .copyWith(color: Colors.white70),
+                              '2006 – 2026',
+                              style: AppTextStyles.captionStyle(context).copyWith(
+                                color: Colors.white54,
+                                fontSize: 11.5,
+                                letterSpacing: 1.6,
+                              ),
                             ),
                           ],
                         ),
