@@ -20,6 +20,7 @@ class ComposePostPage extends StatefulWidget {
 class _ComposePostPageState extends State<ComposePostPage> {
   final _contentController = TextEditingController();
   final _formKey = GlobalKey<FormState>();
+  final _scroll = ScrollController();
   final List<String> _images = [];
 
   String _tag = '专辑';
@@ -31,6 +32,7 @@ class _ComposePostPageState extends State<ComposePostPage> {
   @override
   void dispose() {
     _contentController.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -110,7 +112,15 @@ class _ComposePostPageState extends State<ComposePostPage> {
   }
 
   Future<void> _submit() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (!_formKey.currentState!.validate()) {
+      _toast('正文还是空的，写点内容再发布');
+      if (_scroll.hasClients) {
+        _scroll.animateTo(0,
+            duration: const Duration(milliseconds: 240),
+            curve: Curves.easeOut);
+      }
+      return;
+    }
     final provider = ListenableProvider.of(context);
     setState(() {
       _busy = true;
@@ -148,9 +158,21 @@ class _ComposePostPageState extends State<ComposePostPage> {
       });
       _toast('发布失败：${e.message}');
       return;
+    } catch (e) {
+      // 兜底：任何没预料到的异常都要把按钮放回来，不能让页面卡在「发布中…」
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _uploadHint = null;
+      });
+      _toast('发布没成功：$e，再点一次试试');
+      return;
     }
     if (!mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _busy = false);
     Navigator.of(context).pop();
+    messenger.showSnackBar(const SnackBar(content: Text('已发布')));
   }
 
   @override
@@ -176,6 +198,7 @@ class _ComposePostPageState extends State<ComposePostPage> {
       body: Form(
         key: _formKey,
         child: ListView(
+          controller: _scroll,
           padding: const EdgeInsets.all(AppSpacing.paddingPage),
           children: [
             // 分类标签

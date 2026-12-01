@@ -26,6 +26,7 @@ class VideoEditPage extends StatefulWidget {
 
 class _VideoEditPageState extends State<VideoEditPage> {
   final _formKey = GlobalKey<FormState>();
+  final _scroll = ScrollController();
   final _titleController = TextEditingController();
   final _urlController = TextEditingController();
   final _descController = TextEditingController();
@@ -55,6 +56,7 @@ class _VideoEditPageState extends State<VideoEditPage> {
 
   @override
   void dispose() {
+    _scroll.dispose();
     for (final c in [
       _titleController,
       _urlController,
@@ -163,24 +165,42 @@ class _VideoEditPageState extends State<VideoEditPage> {
 
   Future<void> _submit() async {
     if (_uploading) {
-      _toast('视频还在传，等进度条走完再发布');
+      _toast('视频还在传，进度条走完再点发布');
       return;
     }
-    if (!_formKey.currentState!.validate()) return;
+    // 选过视频但云端还没回地址：这时候发出去，别人打不开
+    if ((_videoPath ?? '').isNotEmpty &&
+        (_remoteUrl ?? '').isEmpty &&
+        !_urlController.text.trim().startsWith('http')) {
+      _toast('视频还没传到云端，稍等一下再点发布');
+      return;
+    }
+    if (!_formKey.currentState!.validate()) {
+      _toast('标题还没填，填完再点发布');
+      if (_scroll.hasClients) {
+        _scroll.animateTo(0,
+            duration: const Duration(milliseconds: 240),
+            curve: Curves.easeOut);
+      }
+      return;
+    }
     final provider = ListenableProvider.of(context);
     setState(() => _busy = true);
 
-    String? cover = _coverPath;
-    if (cover != null && cover.isNotEmpty) {
-      final saved = await NativeBridge.saveLocalImage(cover);
-      if (saved != null && saved.isNotEmpty) cover = saved;
-    }
-
+    // 封面处理也放进 try：安卓原生通道偶尔会抛异常，
+    // 一旦漏出去，按钮就会永远停在「发布中…」，看着就像点了没反应。
     try {
+      String? cover = _coverPath;
+      if (cover != null && cover.isNotEmpty) {
+        final saved = await NativeBridge.saveLocalImage(cover);
+        if (saved != null && saved.isNotEmpty) cover = saved;
+      }
       await provider.videos.addVideo(
         title: _titleController.text,
         type: _type,
-        description: _descController.text,
+        description: _descController.text.trim().isEmpty
+            ? _titleController.text.trim()
+            : _descController.text,
         url: (_remoteUrl != null && _remoteUrl!.isNotEmpty)
             ? _remoteUrl!
             : ((_videoPath != null && _videoPath!.isNotEmpty)
@@ -215,8 +235,10 @@ class _VideoEditPageState extends State<VideoEditPage> {
       return;
     }
     if (!mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _busy = false);
     Navigator.of(context).pop(true);
-    _toast('已发布到社区');
+    messenger.showSnackBar(const SnackBar(content: Text('已发布到社区')));
   }
 
   Alignment _alignOf(WatermarkPosition p) {
@@ -261,6 +283,7 @@ class _VideoEditPageState extends State<VideoEditPage> {
       body: Form(
         key: _formKey,
         child: ListView(
+          controller: _scroll,
           padding: const EdgeInsets.all(AppSpacing.paddingPage),
           children: [
             // —— 预览 ——
@@ -494,12 +517,12 @@ class _VideoEditPageState extends State<VideoEditPage> {
               maxLines: 3,
               minLines: 2,
               decoration: const InputDecoration(
-                labelText: '简介',
+                labelText: '简介（选填）',
                 hintText: '看点、出处、拍摄背景…',
                 alignLabelWithHint: true,
               ),
-              validator: (v) =>
-                  (v == null || v.trim().isEmpty) ? '写点简介再发布吧' : null,
+              // 简介选填：不填就用标题顶上，别在这儿卡住发布
+              validator: (_) => null,
             ),
             const SizedBox(height: AppSpacing.gapSmall),
             TextFormField(

@@ -93,6 +93,46 @@
   .foot b{color:var(--deep);font-family:"Songti SC",Georgia,serif;font-style:italic;font-size:13px}
   .note{background:#fff;border:1px dashed #F0BFC6;border-radius:14px;padding:14px 16px;font-size:13px;color:#7E5B62;margin-top:16px;line-height:1.75}
   .note b{color:var(--deep)}
+
+  /* 邀请码卡 */
+  .invite{
+    background:#fff;border-radius:18px;padding:16px 18px;margin-top:16px;
+    box-shadow:0 6px 20px rgba(197,120,130,.08);display:none;
+  }
+  .invite .t{font-size:12px;letter-spacing:.18em;color:var(--muted);text-transform:uppercase}
+  .invite .row{display:flex;align-items:center;gap:10px;margin-top:6px}
+  .invite .v{
+    flex:1;font-family:"SF Mono",ui-monospace,Menlo,monospace;font-size:22px;font-weight:700;
+    letter-spacing:.12em;color:var(--deep);word-break:break-all;
+  }
+  .invite .copy{
+    border:1px solid var(--red);color:var(--deep);background:#FFF6F7;border-radius:10px;
+    padding:8px 14px;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;
+  }
+  .invite .copy.ok{background:var(--red);color:#fff;border-color:var(--red)}
+  .invite .tip{font-size:12.5px;color:var(--muted);margin-top:8px;line-height:1.7}
+
+  /* 安装卡 */
+  .install{background:#fff;border-radius:18px;padding:18px;margin-top:16px;box-shadow:0 6px 20px rgba(197,120,130,.08)}
+  .install h3{margin:0 0 4px;font-size:16px}
+  .install .sub{font-size:12.5px;color:var(--muted);margin:0 0 12px}
+  .plat{border:1px solid var(--line);border-radius:14px;padding:13px 14px;margin-top:10px;transition:border-color .16s,background .16s}
+  .plat.hi{border-color:var(--red);background:linear-gradient(170deg,#FFF7F8,#FFF1F3)}
+  .plat .head{display:flex;align-items:center;gap:8px;font-size:14.5px;font-weight:600}
+  .plat .badge{font-size:10.5px;font-weight:600;color:#fff;background:var(--red);border-radius:999px;padding:2px 8px}
+  .plat ol{margin:8px 0 0;padding-left:18px;font-size:13px;color:#6B5156;line-height:1.8}
+  .plat .dl{
+    display:block;text-align:center;margin-top:10px;border-radius:12px;padding:13px;
+    font-size:15px;font-weight:600;color:#fff;text-decoration:none;
+    background:linear-gradient(100deg,var(--coral),var(--red) 60%,var(--sakura));
+    box-shadow:0 8px 18px rgba(230,57,70,.2);
+  }
+  .plat .ghost{
+    display:block;text-align:center;margin-top:10px;border-radius:12px;padding:12px;
+    font-size:14.5px;font-weight:600;color:var(--deep);text-decoration:none;
+    border:1px solid var(--red);background:#FFF6F7;
+  }
+  .plat .meta{font-size:11.5px;color:#B79CA1;text-align:center;margin-top:6px}
 </style>
 </head>
 <body>
@@ -106,6 +146,40 @@
 </div>
 
 <div class="wrap">
+  <div class="invite" id="invite">
+    <div class="t">Your invite code</div>
+    <div class="row">
+      <div class="v" id="inviteVal">—</div>
+      <button class="copy" id="copyBtn" type="button">复制</button>
+    </div>
+    <div class="tip" id="inviteTip"></div>
+  </div>
+
+  <div class="install" id="install">
+    <h3>先装上，再填问卷</h3>
+    <p class="sub">装好后用上面这串码注册，回来这里花 2 分钟说说感受。</p>
+
+    <div class="plat" id="platAndroid">
+      <div class="head"><span>安卓 · 安装 APK</span><span class="badge" id="badgeA" style="display:none">你的版本</span></div>
+      <a class="dl" id="apkBtn" href="https://aka.doubaocdn.com/s/Cjake0500e">下载 APK（57MB）</a>
+      <ol>
+        <li>下载完点安装，提示「未知来源」就允许浏览器安装</li>
+        <li>打开 App 选注册，填邮箱、密码和你这串码</li>
+        <li>装过旧版可直接覆盖，不用卸载</li>
+      </ol>
+    </div>
+
+    <div class="plat" id="platIOS">
+      <div class="head"><span>iPhone · 加到主屏幕</span><span class="badge" id="badgeI" style="display:none">你的版本</span></div>
+      <a class="ghost" href="https://hi-swifties-app.netlify.app">用 Safari 打开站点</a>
+      <ol>
+        <li>一定要用 Safari，微信里打开不行</li>
+        <li>点底部「分享」→ 往下找「添加到主屏幕」→ 添加</li>
+        <li>从桌面粉色图标进入，全屏、免签名</li>
+      </ol>
+    </div>
+  </div>
+
   <form id="form" class="card" novalidate>
 
     <div class="field">
@@ -209,10 +283,63 @@
   var likes = [], problems = [], willing = "";
 
   var codeEl = document.getElementById('code');
+  var inviteBox = document.getElementById('invite');
+  var inviteVal = document.getElementById('inviteVal');
+  var inviteTip = document.getElementById('inviteTip');
+  var badgeA = document.getElementById('badgeA');
+  var badgeI = document.getElementById('badgeI');
+  var platA = document.getElementById('platAndroid');
+  var platI = document.getElementById('platIOS');
+  var CODE_RE = /^[AI]-[A-Z0-9]{6,10}$/;
+
+  function syncInvite(raw){
+    var code = String(raw || '').replace(/\s+/g, '').toUpperCase();
+    if(!CODE_RE.test(code)){
+      inviteBox.style.display = 'none';
+      platA.classList.remove('hi'); platI.classList.remove('hi');
+      badgeA.style.display = 'none'; badgeI.style.display = 'none';
+      return;
+    }
+    inviteBox.style.display = 'block';
+    inviteVal.textContent = code;
+    var isA = code.charAt(0) === 'A';
+    badgeA.style.display = isA ? 'inline-block' : 'none';
+    badgeI.style.display = isA ? 'none' : 'inline-block';
+    platA.classList.toggle('hi', isA);
+    platI.classList.toggle('hi', !isA);
+    inviteTip.textContent = isA
+      ? '这串码对应安卓版本，装上面那个 APK 注册就能用。想换成 iPhone 版跟我说一声。'
+      : '这串码对应 iPhone 版本，用 Safari 加到主屏幕注册就能用。想换成安卓版跟我说一声。';
+    if(codeEl.value.trim() !== code) codeEl.value = code;
+  }
+
+  // 链接带码：/survey?code=A-XXXXXX（也认 ?c= 和 #code=）
+  var qs = new URLSearchParams(location.search);
+  var urlCode = qs.get('code') || qs.get('c') || (location.hash.indexOf('code=') === 0 ? location.hash.slice(5) : '');
+  if(urlCode) syncInvite(urlCode); else syncInvite('');
+
+  var copyBtn = document.getElementById('copyBtn');
+  copyBtn.addEventListener('click', function(){
+    var text = inviteVal.textContent;
+    function done(){
+      copyBtn.textContent = '已复制'; copyBtn.classList.add('ok');
+      setTimeout(function(){ copyBtn.textContent = '复制'; copyBtn.classList.remove('ok'); }, 1600);
+    }
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(done, function(){});
+    } else {
+      var ta = document.createElement('textarea');
+      ta.value = text; document.body.appendChild(ta); ta.select();
+      try{ document.execCommand('copy'); done(); }catch(e){}
+      document.body.removeChild(ta);
+    }
+  });
+
   codeEl.addEventListener('input', function(){
     var p = codeEl.selectionStart;
     codeEl.value = codeEl.value.toUpperCase();
     codeEl.setSelectionRange(p, p);
+    syncInvite(codeEl.value);
   });
 
   document.getElementById('stars').addEventListener('click', function(e){
@@ -259,7 +386,7 @@
     var nickname = document.getElementById('nickname').value.trim();
 
     if(!code){ say('先把邀请码填上', 'err'); codeEl.focus(); return; }
-    if(!/^[AI]-[A-Z0-9]{6}$/.test(code)){ say('邀请码格式是 A-XXXXXX 或 I-XXXXXX，检查一下', 'err'); codeEl.focus(); return; }
+    if(!/^[AI]-[A-Z0-9]{6,10}$/.test(code)){ say('邀请码格式是 A-XXXXXX 或 I-XXXXXX，检查一下', 'err'); codeEl.focus(); return; }
     if(!nickname){ say('留个称呼吧', 'err'); document.getElementById('nickname').focus(); return; }
     if(!rating){ say('先给个评分，点一下上面的数字', 'err'); return; }
 
