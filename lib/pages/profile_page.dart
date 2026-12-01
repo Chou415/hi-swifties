@@ -9,7 +9,6 @@ import '../models/post.dart';
 import '../models/video_item.dart';
 import '../services/app_update.dart';
 import '../theme/app_colors.dart';
-import '../theme/app_spacing.dart';
 import '../widgets/app_image.dart';
 import '../widgets/ui_kit.dart';
 import '../widgets/update_sheet.dart';
@@ -19,6 +18,7 @@ import 'edit_profile_page.dart';
 import 'favorites_page.dart';
 import 'points_page.dart';
 import 'post_detail_page.dart';
+import 'release_admin_page.dart';
 import 'records_page.dart';
 import 'search_page.dart';
 import 'stats_page.dart';
@@ -329,6 +329,11 @@ class _ProfilePageState extends State<ProfilePage> {
                       title: '检查更新',
                       trailing: 'v$kAppVersion',
                       onTap: _checkUpdate,
+                    ),
+                    _Entry(
+                      icon: Icons.admin_panel_settings_outlined,
+                      title: '版本发布（站长）',
+                      onTap: () => _open(const ReleaseAdminPage()),
                     ),
                     _Entry(
                       icon: Icons.logout,

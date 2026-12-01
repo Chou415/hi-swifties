@@ -567,17 +567,24 @@ async function route(req) {
     const key = String(req.headers.get("x-survey-key") || url.searchParams.get("key") || "");
     if (key !== SURVEY_KEY) return json(403, { message: "无权操作" });
     const body = await readBody(req);
-    const version = String(body.version || "").trim();
+    const version = String(body.version || "").trim().slice(0, 20);
     const link = String(body.url || "").trim();
-    if (!version || !link) return json(400, { message: "version 与 url 必填" });
+    const build = Number.parseInt(body.build, 10);
+    if (!version) return json(400, { message: "版本号必填" });
+    if (!Number.isFinite(build) || build <= 0) return json(400, { message: "版本序号必须是正整数" });
+    if (!/^https?:\/\//.test(link)) return json(400, { message: "安装包链接必须是 http(s) 直链" });
+    const size = Number.isFinite(Number(body.size)) ? Math.max(0, Number(body.size)) : 0;
+    const notes = Array.isArray(body.notes)
+      ? body.notes.map((n) => String(n).trim()).filter(Boolean).slice(0, 12)
+      : [];
     const rel = {
       version,
-      build: Number(body.build || 0),
-      url: link,
-      size: Number(body.size || 0),
-      sha256: String(body.sha256 || ""),
+      build,
+      url: link.slice(0, 500),
+      size,
+      sha256: String(body.sha256 || "").slice(0, 128),
       force: Boolean(body.force),
-      notes: Array.isArray(body.notes) ? body.notes.map((n) => String(n)).slice(0, 12) : [],
+      notes,
       publishedAt: new Date().toISOString(),
     };
     await storage.set("app/release", JSON.stringify(rel));
