@@ -568,7 +568,7 @@ async function route(req) {
     }
     const ext = ct.includes("webm") ? "webm" : ct.includes("quicktime") ? "mov" : "mp4";
     const fileName = `${uid()}.${ext}`;
-    await store.set(`uploads/${fileName}`, Buffer.from(bytes).toString("base64"));
+    await blobSet(`uploads/${fileName}`, Buffer.from(bytes).toString("base64"));
     return json(200, { url: "/uploads/" + fileName, size: bytes.length });
   }
 
@@ -582,13 +582,13 @@ async function route(req) {
     if (b64.length * 0.75 > MAX_UPLOAD) return json(400, { message: "文件太大，请控制在 5MB 以内" });
     const ext = mime.includes("mp4") ? "mp4" : mime.includes("webm") ? "webm" : mime.includes("png") ? "png" : mime.includes("webp") ? "webp" : "jpg";
     const fileName = `${uid()}.${ext}`;
-    await store.set(`uploads/${fileName}`, b64);
+    await blobSet(`uploads/${fileName}`, b64);
     return json(200, { url: "/uploads/" + fileName, mime });
   }
 
   if (route.startsWith("/uploads/") && req.method === "GET") {
     const name = route.slice("/uploads/".length).split("/").pop() || "";
-    const b64 = await store.get(`uploads/${name}`);
+    const b64 = await blobGet(`uploads/${name}`);
     if (!b64) return json(404, { message: "文件不存在" });
     const ext = (name.split(".").pop() || "").toLowerCase();
     const bin = atob(typeof b64 === "string" ? b64 : "");

@@ -279,7 +279,10 @@ class AuthRemoteService {
           .get(ApiConfig.url(ApiConfig.mePath), headers: _headers())
           .timeout(_timeout);
       if (res.statusCode < 200 || res.statusCode >= 300) _throwFor(res);
-      return AuthUser.fromJson(_decode(res));
+      final data = _decode(res);
+      return AuthUser.fromJson(
+        (data['user'] as Map?)?.cast<String, dynamic>() ?? data,
+      );
     });
   }
 
@@ -306,7 +309,10 @@ class AuthRemoteService {
           )
           .timeout(_timeout);
       if (res.statusCode < 200 || res.statusCode >= 300) _throwFor(res);
-      return AuthUser.fromJson(_decode(res));
+      final data = _decode(res);
+      return AuthUser.fromJson(
+        (data['user'] as Map?)?.cast<String, dynamic>() ?? data,
+      );
     });
   }
 }
