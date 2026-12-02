@@ -8,7 +8,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 import '../theme/app_colors.dart';
 
-/// 听前奏猜歌：音源暂时直接嵌 B 站播放器（每首 20 秒）
+/// 听前奏猜歌：音源走 B 站播放器，画面隐藏只留声音（每题 20 秒）
 class GuessSongPage extends StatefulWidget {
   const GuessSongPage({super.key});
 
@@ -26,16 +26,16 @@ class _GuessSong {
 }
 
 const List<_GuessSong> _songBank = [
-  _GuessSong('Love Story', 'Fearless', 'BV1WcWq66E5H', 12),
-  _GuessSong('You Belong With Me', 'Fearless', 'BV1hx411E73Q', 8),
-  _GuessSong('Blank Space', '1989', 'BV15uvKeREk4', 10),
-  _GuessSong('Style', '1989', 'BV1jv4WeHE4Z', 10),
-  _GuessSong('Shake It Off', '1989', 'BV1Ub3je7E3F', 8),
-  _GuessSong('Wildest Dreams', '1989', 'BV1RVepewEuq', 10),
-  _GuessSong('Look What You Made Me Do', 'reputation', 'BV1LWuTzpEsD', 8),
-  _GuessSong('cardigan', 'folklore', 'BV1Pf4y1d7Az', 10),
-  _GuessSong('Cruel Summer', 'Lover', 'BV1xPp4evEsh', 8),
-  _GuessSong('Anti-Hero', 'Midnights', 'BV1FPS2YhEf7', 10),
+  _GuessSong('Love Story', 'Fearless', 'BV1WcWq66E5H', 20),
+  _GuessSong('You Belong With Me', 'Fearless', 'BV1hx411E73Q', 18),
+  _GuessSong('Blank Space', '1989', 'BV15uvKeREk4', 18),
+  _GuessSong('Style', '1989', 'BV1jv4WeHE4Z', 18),
+  _GuessSong('Shake It Off', '1989', 'BV1Ub3je7E3F', 16),
+  _GuessSong('Wildest Dreams', '1989', 'BV1RVepewEuq', 18),
+  _GuessSong('Look What You Made Me Do', 'reputation', 'BV1LWuTzpEsD', 16),
+  _GuessSong('cardigan', 'folklore', 'BV1Pf4y1d7Az', 18),
+  _GuessSong('Cruel Summer', 'Lover', 'BV1xPp4evEsh', 16),
+  _GuessSong('Anti-Hero', 'Midnights', 'BV1FPS2YhEf7', 18),
 ];
 
 class _GuessSongPageState extends State<GuessSongPage> {
@@ -271,28 +271,38 @@ class _GuessSongPageState extends State<GuessSongPage> {
                 aspectRatio: 16 / 9,
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(12),
-                  child: _web != null
-                      ? WebViewWidget(controller: _web!)
-                      : Container(
-                          color: const Color(0xFF2A1E24),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              const Icon(Icons.graphic_eq_rounded,
-                                  color: AppColors.primarySoft, size: 42),
-                              const SizedBox(height: 8),
-                              Text(
-                                _answered
-                                    ? '已揭晓：${song.title}'
-                                    : '点下面按钮，听 $_clipSeconds 秒前奏',
-                                style: const TextStyle(
-                                  fontSize: 12.5,
-                                  color: Color(0xFFC9B4BC),
-                                ),
-                              ),
-                            ],
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      // 底层 WebView 只负责出声；画面被上面的遮罩盖住，不看 MV 线索
+                      if (_web != null) WebViewWidget(controller: _web!),
+                      Container(color: const Color(0xFF2A1E24)),
+                      Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            _playing
+                                ? Icons.volume_up_rounded
+                                : Icons.graphic_eq_rounded,
+                            color: AppColors.primarySoft,
+                            size: 42,
                           ),
-                        ),
+                          const SizedBox(height: 8),
+                          Text(
+                            _answered
+                                ? '已揭晓：${song.title}'
+                                : _playing
+                                    ? '正在播放 · 剩 $_left 秒'
+                                    : '点下面按钮，听 $_clipSeconds 秒前奏',
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              color: Color(0xFFC9B4BC),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
               ),
               const SizedBox(height: 10),
