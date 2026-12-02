@@ -235,7 +235,13 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _composeStory() async {
     final provider = ListenableProvider.of(context);
-    if (provider.auth.usingBackend && !provider.auth.isLoggedIn) {
+    if (!provider.auth.usingBackend) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('现在连不上服务器，故事要联网才能发')),
+      );
+      return;
+    }
+    if (!provider.auth.isLoggedIn) {
       await Navigator.of(context).push(
         MaterialPageRoute(builder: (_) => const AuthPage()),
       );
@@ -259,6 +265,8 @@ class _HomePageState extends State<HomePage> {
         builder: (_) => StoryViewerPage(stories: group.stories),
       ),
     );
+    // 看完回来顺手拉一次，别人刚发的能立刻出现在圈里
+    if (mounted) ListenableProvider.of(context).stories.load();
   }
 
   Widget _emptyHint() {
