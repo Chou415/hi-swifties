@@ -8,7 +8,14 @@ import path from "node:path";
 import zlib from "node:zlib";
 import { fileURLToPath } from "node:url";
 import { createHandler } from "./core.js";
-import * as store from "./github-store.js";
+
+// 存储方式二选一：
+//   STORAGE=local  -> 写本机磁盘（自托管，配 DATA_DIR）
+//   其它/不填       -> 写 GitHub 私有仓库（Antideploy 这类无持久磁盘的托管）
+const USE_LOCAL = String(process.env.STORAGE || "").toLowerCase() === "local";
+const store = USE_LOCAL
+  ? await import("./local-store.js")
+  : await import("./github-store.js");
 
 const handler = createHandler(store);
 

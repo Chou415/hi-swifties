@@ -1,0 +1,13 @@
+{
+  "name": "hi-swifties-selfhost",
+  "private": true,
+  "type": "module",
+  "description": "Hi, Swifties 后端：自托管版（数据写本机磁盘）",
+  "scripts": {
+    "start": "node server.js",
+    "migrate": "node tools/migrate-from-github.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
