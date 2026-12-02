@@ -4,6 +4,7 @@ import 'package:video_player/video_player.dart';
 import '../data/video_resume.dart';
 import '../models/video_item.dart';
 import '../services/native_bridge.dart';
+import '../widgets/app_image.dart';
 
 /// 全屏直链播放页。
 ///
@@ -241,7 +242,15 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
                           ],
                         ),
                       )
-                    : const SizedBox.shrink(),
+                    // 还没初始化完就先铺封面，点开立刻有画面，不要先黑屏转圈
+                    : AspectRatio(
+                        aspectRatio: widget.video.ratio == '16:9'
+                            ? 16 / 9
+                            : widget.video.ratio == '1:1'
+                                ? 1
+                                : 9 / 16,
+                        child: AppImage(path: widget.video.coverAsset, fit: BoxFit.contain),
+                      ),
               ),
 
               if (_loading)

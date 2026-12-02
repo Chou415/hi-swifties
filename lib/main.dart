@@ -10,6 +10,7 @@ import 'data/follow_store.dart';
 import 'data/local_record_store.dart';
 import 'data/news_store.dart';
 import 'data/post_store.dart';
+import 'data/story_store.dart';
 import 'data/track_store.dart';
 import 'data/user_album_store.dart';
 import 'data/user_store.dart';
@@ -79,6 +80,7 @@ class _BootstrapGateState extends State<BootstrapGate> {
   late TrackStore tracks;
   late VideoStore videos;
   late FollowStore follow;
+  late StoryStore stories;
 
   @override
   void initState() {
@@ -110,6 +112,7 @@ class _BootstrapGateState extends State<BootstrapGate> {
       tracks = TrackStore();
       videos = VideoStore();
       follow = FollowStore();
+      stories = StoryStore();
 
       // 先探一次后端：连不上就整程走本地，避免每个请求都卡 15 秒
       await ApiConfig.loadRuntimeBase(); // 读用户手动填过的服务器地址
@@ -142,6 +145,7 @@ class _BootstrapGateState extends State<BootstrapGate> {
       await _load('单曲收藏', tracks.load);
       await _load('视频', videos.load);
       await _load('关注', follow.load);
+      await _load('故事', stories.load);
 
       if (!mounted) return;
       setState(() => _ready = true);
@@ -188,6 +192,7 @@ class _BootstrapGateState extends State<BootstrapGate> {
         tracks: tracks,
         videos: videos,
         follow: follow,
+        stories: stories,
       );
     }
     return _BootSplash(stage: _stage, failed: _failed);
@@ -358,6 +363,7 @@ class HiSwiftiesApp extends StatelessWidget {
   final TrackStore tracks;
   final VideoStore videos;
   final FollowStore follow;
+  final StoryStore stories;
 
   const HiSwiftiesApp({
     super.key,
@@ -372,6 +378,7 @@ class HiSwiftiesApp extends StatelessWidget {
     required this.tracks,
     required this.videos,
     required this.follow,
+    required this.stories,
   });
 
   @override
@@ -388,6 +395,7 @@ class HiSwiftiesApp extends StatelessWidget {
       tracks: tracks,
       videos: videos,
       follow: follow,
+      stories: stories,
       child: MaterialApp(
         title: 'Hi, Swifties',
         debugShowCheckedModeBanner: false,
@@ -427,6 +435,7 @@ class ListenableProvider extends StatefulWidget {
   final TrackStore tracks;
   final VideoStore videos;
   final FollowStore follow;
+  final StoryStore stories;
   final Widget child;
 
   const ListenableProvider({
@@ -442,6 +451,7 @@ class ListenableProvider extends StatefulWidget {
     required this.tracks,
     required this.videos,
     required this.follow,
+    required this.stories,
     required this.child,
   });
 
@@ -468,6 +478,7 @@ class _ProviderData {
   final TrackStore tracks;
   final VideoStore videos;
   final FollowStore follow;
+  final StoryStore stories;
 
   const _ProviderData({
     required this.store,
@@ -481,6 +492,7 @@ class _ProviderData {
     required this.tracks,
     required this.videos,
     required this.follow,
+    required this.stories,
   });
 }
 
@@ -540,6 +552,7 @@ class _ListenableProviderState extends State<ListenableProvider> {
         tracks: widget.tracks,
         videos: widget.videos,
         follow: widget.follow,
+        stories: widget.stories,
       );
 
   void _onStoreChanged() {

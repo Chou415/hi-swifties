@@ -105,12 +105,14 @@ class PostStore extends ChangeNotifier {
     required String authorName,
     required String content,
     String? tag,
+    String layout = 'auto',
     List<String> images = const [],
   }) async {
     if (ApiConfig.hasBackend) {
       final data = await ApiClient.instance.post('/api/posts', {
         'content': content,
         'tag': tag,
+        'layout': layout,
         'images': images,
       });
       final map = (data as Map).cast<String, dynamic>();
@@ -133,6 +135,7 @@ class PostStore extends ChangeNotifier {
       content: content,
       images: images,
       tag: tag,
+      layout: layout,
       likes: 0,
       comments: 0,
       bookmarks: 0,

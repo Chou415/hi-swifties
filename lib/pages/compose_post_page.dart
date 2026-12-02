@@ -8,8 +8,9 @@ import '../services/native_bridge.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../widgets/app_image.dart';
+import 'auth_page.dart';
 
-/// 发帖页：话题标签 + # 话题 + 正文 + 配图
+/// 发帖页：正文 + 九宫格配图 + 版式（横版 / 竖版）+ 分类话题
 class ComposePostPage extends StatefulWidget {
   const ComposePostPage({super.key});
 
@@ -18,33 +19,83 @@ class ComposePostPage extends StatefulWidget {
 }
 
 class _ComposePostPageState extends State<ComposePostPage> {
+  static const int _maxImages = 9;
+  static const int _maxChars = 500;
+
   final _contentController = TextEditingController();
   final _formKey = GlobalKey<FormState>();
   final _scroll = ScrollController();
   final List<String> _images = [];
 
   String _tag = '专辑';
+  String _layout = 'auto';
   bool _busy = false;
   String? _uploadHint;
 
-  static const List<String> _tags = ['专辑', '巡演', '歌曲'];
+  static const List<String> _tags = ['专辑', '巡演', '歌曲', '日常'];
+
+  @override
+  void initState() {
+    super.initState();
+    _contentController.addListener(_onTextChanged);
+  }
+
+  void _onTextChanged() {
+    setState(() {}); // 字数与发布按钮状态
+  }
 
   @override
   void dispose() {
+    _contentController.removeListener(_onTextChanged);
     _contentController.dispose();
     _scroll.dispose();
     super.dispose();
   }
 
+  void _toast(String msg) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+  }
+
+  Future<void> _requireLogin() async {
+    final auth = ListenableProvider.of(context).auth;
+    if (!auth.usingBackend || auth.isLoggedIn) return;
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('先登录再发'),
+        content: const Text('登录后帖子会存到你的账号里，换手机、重装 App 都不会丢。'),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('再看看')),
+          FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('去登录')),
+        ],
+      ),
+    );
+    if (go == true && mounted) {
+      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AuthPage()));
+    }
+  }
+
   Future<void> _pickImage() async {
-    if (_images.length >= 3) {
-      _toast('最多选择 3 张图片');
+    if (_images.length >= _maxImages) {
+      _toast('最多选择 $_maxImages 张图片');
       return;
     }
     final path = await NativeBridge.pickImage();
-    if (path == null) return;
-    if (!mounted) return;
+    if (path == null || !mounted) return;
     setState(() => _images.add(path));
+  }
+
+  void _previewImage(int index) {
+    showDialog<void>(
+      context: context,
+      barrierColor: Colors.black87,
+      builder: (ctx) => GestureDetector(
+        onTap: () => Navigator.of(ctx).pop(),
+        child: InteractiveViewer(
+          child: Center(child: AppImage(path: _images[index], fit: BoxFit.contain)),
+        ),
+      ),
+    );
   }
 
   Future<void> _addTopic(List<TopicStat> hotTopics) async {
@@ -83,10 +134,7 @@ class _ComposePostPageState extends State<ComposePostPage> {
           ],
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('取消'),
-          ),
+          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('取消')),
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(controller.text.trim()),
             child: const Text('添加'),
@@ -99,45 +147,47 @@ class _ComposePostPageState extends State<ComposePostPage> {
     final clean = topic.replaceAll('#', '').trim();
     if (clean.isEmpty) return;
     final text = _contentController.text;
-    if (_contentController.text.contains('#$clean')) return;
+    if (text.contains('#$clean')) return;
     _contentController.text = text.isEmpty ? '#$clean ' : '$text #$clean ';
     _contentController.selection = TextSelection.fromPosition(
       TextPosition(offset: _contentController.text.length),
     );
-    setState(() {});
-  }
-
-  void _toast(String msg) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
 
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) {
       _toast('正文还是空的，写点内容再发布');
       if (_scroll.hasClients) {
-        _scroll.animateTo(0,
-            duration: const Duration(milliseconds: 240),
-            curve: Curves.easeOut);
+        _scroll.animateTo(0, duration: const Duration(milliseconds: 240), curve: Curves.easeOut);
       }
       return;
     }
+
     final provider = ListenableProvider.of(context);
+    final auth = provider.auth;
+    if (auth.usingBackend && !auth.isLoggedIn) {
+      await _requireLogin();
+      if (!mounted) return;
+      if (!auth.isLoggedIn) {
+        _toast('登录后才能发布');
+        return;
+      }
+    }
+
     setState(() {
       _busy = true;
       _uploadHint = _images.isEmpty ? '发布中…' : '准备上传…';
     });
 
-    // 先把本地配图传到后端，换成可跨设备访问的地址（未接后端时原样返回）
     final images = await ImageUploadService.uploadAll(
       List<String>.from(_images),
       onProgress: (done, total) {
         if (!mounted) return;
-        setState(() {
-          _uploadHint = done >= total ? '发布中…' : '上传图片 $done/$total';
-        });
+        setState(() => _uploadHint = done >= total ? '发布中…' : '上传图片 $done/$total');
       },
     );
     if (!mounted) return;
+
     // 配图没换成网络地址就发出去，别人那边只会看到一片空白，宁愿拦下来重试
     if (ImageUploadService.hasLocal(images) && ImageUploadService.canUpload) {
       setState(() {
@@ -147,15 +197,13 @@ class _ComposePostPageState extends State<ComposePostPage> {
       _toast('图片没传上去，先检查网络再发一次（图太大的话换一张）');
       return;
     }
-    if (_images.isNotEmpty) setState(() => _uploadHint = '发布中…');
 
     try {
       await provider.posts.addPost(
-        authorName: provider.auth.remoteUser?.nickname ??
-            provider.auth.currentAccount?.nickname ??
-            'Swiftie_13',
+        authorName: auth.displayName.isEmpty ? 'Swiftie' : auth.displayName,
         content: _contentController.text.trim(),
         tag: _tag,
+        layout: _layout,
         images: images,
       );
       await provider.user.addPoints(10, '发布帖子');
@@ -168,7 +216,6 @@ class _ComposePostPageState extends State<ComposePostPage> {
       _toast('发布失败：${e.message}');
       return;
     } catch (e) {
-      // 兜底：任何没预料到的异常都要把按钮放回来，不能让页面卡在「发布中…」
       if (!mounted) return;
       setState(() {
         _busy = false;
@@ -177,6 +224,7 @@ class _ComposePostPageState extends State<ComposePostPage> {
       _toast('发布没成功：$e，再点一次试试');
       return;
     }
+
     if (!mounted) return;
     final messenger = ScaffoldMessenger.of(context);
     setState(() => _busy = false);
@@ -186,15 +234,33 @@ class _ComposePostPageState extends State<ComposePostPage> {
 
   @override
   Widget build(BuildContext context) {
-    final hotTopics = TopicUtils.rank(ListenableProvider.of(context).posts.posts);
+    final provider = ListenableProvider.of(context);
+    final hotTopics = TopicUtils.rank(provider.posts.posts);
+    final text = _contentController.text;
+    final canPublish = text.trim().isNotEmpty && !_busy;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('发帖'),
+        title: const Text('发布帖子'),
         actions: [
-          TextButton(
-            onPressed: _busy ? null : _submit,
-            child: Text(_busy ? (_uploadHint ?? '发布中…') : '发布'),
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: Center(
+              child: FilledButton(
+                onPressed: canPublish ? _submit : null,
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  disabledBackgroundColor: AppColors.primarySoft,
+                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: Text(
+                  _busy ? (_uploadHint ?? '发布中…') : '发布',
+                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                ),
+              ),
+            ),
           ),
         ],
         bottom: _busy
@@ -208,104 +274,248 @@ class _ComposePostPageState extends State<ComposePostPage> {
         key: _formKey,
         child: ListView(
           controller: _scroll,
-          padding: const EdgeInsets.all(AppSpacing.paddingPage),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
           children: [
-            // 分类标签
+            // 正文
+            Container(
+              decoration: BoxDecoration(
+                color: Theme.of(context).cardTheme.color,
+                borderRadius: BorderRadius.circular(AppSpacing.radiusCard),
+              ),
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TextFormField(
+                    controller: _contentController,
+                    maxLines: null,
+                    minLines: 5,
+                    maxLength: _maxChars,
+                    style: const TextStyle(fontSize: 15, height: 1.55),
+                    decoration: const InputDecoration(
+                      hintText: '分享今天和 Taylor 有关的小事…\n带上 #话题 会出现在话题榜里',
+                      alignLabelWithHint: true,
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      filled: false,
+                      counterText: '',
+                    ),
+                    validator: (v) => (v == null || v.trim().isEmpty) ? '写点内容再发布吧' : null,
+                  ),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: Text(
+                      '${text.length}/$_maxChars',
+                      style: AppTextStyles.captionStyle(context),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: AppSpacing.gapCard),
+
+            // 图片九宫格
+            _buildImageGrid(),
+            const SizedBox(height: AppSpacing.gapCard),
+
+            // 版式
+            _buildLayoutPicker(),
+            const SizedBox(height: AppSpacing.gapCard),
+
+            // 分类
+            Text('分类', style: AppTextStyles.captionStyle(context)),
+            const SizedBox(height: 8),
             Wrap(
               spacing: AppSpacing.gapSmall,
+              runSpacing: 8,
               children: _tags.map((tag) {
                 final active = tag == _tag;
                 return ChoiceChip(
                   label: Text(tag),
                   selected: active,
                   onSelected: (_) => setState(() => _tag = tag),
+                  showCheckmark: false,
                   backgroundColor: Theme.of(context).cardTheme.color,
                   selectedColor: AppColors.primary,
                   labelStyle: TextStyle(
-                    color: active
-                        ? Theme.of(context).colorScheme.onPrimary
-                        : Theme.of(context).colorScheme.onSurface,
+                    fontSize: 13,
+                    color: active ? Colors.white : Theme.of(context).colorScheme.onSurface,
                   ),
-                  side: BorderSide.none,
+                  side: BorderSide(
+                    color: active ? AppColors.primary : AppColors.primarySoft,
+                  ),
                 );
               }).toList(),
             ),
             const SizedBox(height: AppSpacing.gapMedium),
-            TextFormField(
-              controller: _contentController,
-              maxLines: 6,
-              minLines: 4,
-              decoration: const InputDecoration(
-                hintText: '分享你的 Swiftie 心情、演唱会回忆或专辑感想…\n带上 #话题 会出现在话题榜里',
-                alignLabelWithHint: true,
-              ),
-              validator: (v) =>
-                  (v == null || v.trim().isEmpty) ? '写点内容再发布吧' : null,
+            Text(
+              ApiConfig.hasBackend
+                  ? '发布会同步到你的账号，换设备也能看到。'
+                  : '当前是离线模式，帖子只存在本机。',
+              style: AppTextStyles.captionStyle(context),
             ),
-            const SizedBox(height: AppSpacing.gapSmall),
-            // 话题与图片操作
-            Row(
-              children: [
-                OutlinedButton.icon(
-                  onPressed: () => _addTopic(hotTopics),
-                  icon: const Icon(Icons.tag, size: 16),
-                  label: const Text('添加话题'),
-                ),
-                const SizedBox(width: AppSpacing.gapSmall),
-                OutlinedButton.icon(
-                  onPressed: _pickImage,
-                  icon: const Icon(Icons.image_outlined, size: 16),
-                  label: Text('图片 ${_images.length}/3'),
-                ),
-              ],
+          ],
+        ),
+      ),
+      bottomNavigationBar: _buildToolbar(hotTopics),
+    );
+  }
+
+  Widget _buildImageGrid() {
+    final cells = <Widget>[
+      ..._images.asMap().entries.map((e) => _imageCell(e.key)),
+      if (_images.length < _maxImages) _addCell(),
+    ];
+    return GridView.count(
+      crossAxisCount: 3,
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      mainAxisSpacing: 8,
+      crossAxisSpacing: 8,
+      children: cells,
+    );
+  }
+
+  Widget _imageCell(int index) {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        GestureDetector(
+          onTap: () => _previewImage(index),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(AppSpacing.radiusImage),
+            child: AppImage(path: _images[index], fit: BoxFit.cover),
+          ),
+        ),
+        Positioned(
+          right: 4,
+          top: 4,
+          child: GestureDetector(
+            onTap: () => setState(() => _images.removeAt(index)),
+            child: Container(
+              padding: const EdgeInsets.all(3),
+              decoration: const BoxDecoration(color: Colors.black54, shape: BoxShape.circle),
+              child: const Icon(Icons.close, size: 14, color: Colors.white),
             ),
-            if (_images.isNotEmpty) ...[
-              const SizedBox(height: AppSpacing.gapSmall),
-              SizedBox(
-                height: 90,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: _images.length,
-                  separatorBuilder: (_, __) => const SizedBox(width: 8),
-                  itemBuilder: (context, i) => Stack(
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _addCell() {
+    return GestureDetector(
+      onTap: _pickImage,
+      child: Container(
+        decoration: BoxDecoration(
+          color: AppColors.primaryLight,
+          borderRadius: BorderRadius.circular(AppSpacing.radiusImage),
+          border: Border.all(color: AppColors.primarySoft),
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(Icons.add_photo_alternate_outlined, color: AppColors.primary, size: 26),
+            const SizedBox(height: 4),
+            Text(
+              '${_images.length}/$_maxImages',
+              style: const TextStyle(fontSize: 11, color: AppColors.primary),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLayoutPicker() {
+    const options = [
+      ('auto', '自适应', '按图片比例'),
+      ('wide', '横版', '16:9 大图'),
+      ('tall', '竖版', '3:4 长图'),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('图片版式', style: AppTextStyles.captionStyle(context)),
+        const SizedBox(height: 8),
+        Row(
+          children: options.map((o) {
+            final active = _layout == o.$1;
+            return Expanded(
+              child: GestureDetector(
+                onTap: () => setState(() => _layout = o.$1),
+                child: Container(
+                  margin: const EdgeInsets.only(right: 8),
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  decoration: BoxDecoration(
+                    color: active ? AppColors.primary : Theme.of(context).cardTheme.color,
+                    borderRadius: BorderRadius.circular(AppSpacing.radiusImage),
+                    border: Border.all(color: active ? AppColors.primary : AppColors.primarySoft),
+                  ),
+                  child: Column(
                     children: [
-                      AppImage(
-                        path: _images[i],
-                        width: 90,
-                        height: 90,
-                        radius: AppSpacing.radiusImage,
+                      Text(
+                        o.$2,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: active ? Colors.white : AppColors.textPrimary,
+                        ),
                       ),
-                      Positioned(
-                        right: 2,
-                        top: 2,
-                        child: GestureDetector(
-                          onTap: () => setState(() => _images.removeAt(i)),
-                          child: Container(
-                            padding: const EdgeInsets.all(2),
-                            decoration: const BoxDecoration(
-                              color: Colors.black54,
-                              shape: BoxShape.circle,
-                            ),
-                            child: const Icon(
-                              Icons.close,
-                              size: 14,
-                              color: Colors.white,
-                            ),
-                          ),
+                      const SizedBox(height: 2),
+                      Text(
+                        o.$3,
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          color: active ? Colors.white70 : AppColors.textHint,
                         ),
                       ),
                     ],
                   ),
                 ),
               ),
-            ],
-            const SizedBox(height: AppSpacing.gapMedium),
+            );
+          }).toList(),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildToolbar(List<TopicStat> hotTopics) {
+    return SafeArea(
+      top: false,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: Theme.of(context).cardTheme.color,
+          border: Border(top: BorderSide(color: AppColors.divider)),
+        ),
+        child: Row(
+          children: [
+            _toolButton(Icons.tag, '话题', () => _addTopic(hotTopics)),
+            const SizedBox(width: 8),
+            _toolButton(Icons.image_outlined, '图片', _pickImage),
+            const Spacer(),
             Text(
-              '帖子与图片只保存在本机；接入后端后可同步到账号下。',
+              _busy ? (_uploadHint ?? '发布中…') : '每天发一条，记录你的 Era',
               style: AppTextStyles.captionStyle(context),
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _toolButton(IconData icon, String label, VoidCallback onTap) {
+    return TextButton.icon(
+      onPressed: _busy ? null : onTap,
+      icon: Icon(icon, size: 17, color: AppColors.primary),
+      label: Text(label, style: const TextStyle(fontSize: 13, color: AppColors.textSecondary)),
+      style: TextButton.styleFrom(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        backgroundColor: AppColors.primaryLight,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       ),
     );
   }

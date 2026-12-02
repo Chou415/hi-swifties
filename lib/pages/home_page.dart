@@ -5,6 +5,7 @@ import '../data/album_data.dart';
 import '../main.dart';
 import '../models/album.dart';
 import '../models/post.dart';
+import '../models/story.dart';
 import '../models/video_item.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
@@ -12,10 +13,13 @@ import '../widgets/app_image.dart';
 import '../widgets/ui_kit.dart';
 import 'album_detail_page.dart';
 import 'album_museum_page.dart';
+import 'auth_page.dart';
 import 'compose_post_page.dart';
+import 'compose_story_page.dart';
 import 'news_page.dart';
 import 'post_detail_page.dart';
 import 'search_page.dart';
+import 'story_viewer_page.dart';
 import 'user_profile_page.dart';
 import 'video_feed_page.dart';
 
@@ -178,20 +182,36 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _stories() {
+    final provider = ListenableProvider.of(context);
+    final myId = provider.auth.remoteUser?.userId ?? '';
+    final mine = myId.isEmpty ? null : provider.stories.groupOf(myId);
+
     final items = <Widget>[
+      // 我的故事：没发过就点进发布，发过就点开看自己
       StoryBubble(
         label: '我的故事',
-        imagePath: 'assets/banners/eras_collage.jpg',
-        showPlus: true,
-        onTap: () => _push(const ComposePostPage()),
+        imagePath: mine?.latest.mediaUrl ?? 'assets/banners/eras_collage.jpg',
+        showPlus: mine == null,
+        onTap: () => mine == null
+            ? _composeStory()
+            : _openStories(mine),
       ),
     ];
+
+    // 别人的故事
+    for (final g in provider.stories.groups.where((g) => g.userId != myId).take(8)) {
+      items.add(StoryBubble(
+        label: g.userName,
+        imagePath: g.latest.mediaUrl,
+        onTap: () => _openStories(g),
+      ));
+    }
+
     for (final name in const ['Eras', 'Lover', '1989', 'Folklore', 'Midnights']) {
       final album = _album(name);
       items.add(StoryBubble(
         label: name,
         imagePath: album?.coverAsset ?? 'assets/banners/eras_collage.jpg',
-        live: name == 'Eras',
         onTap: album == null ? null : () => _push(AlbumDetailPage(album: album)),
       ));
     }
@@ -209,6 +229,34 @@ class _HomePageState extends State<HomePage> {
         itemCount: items.length,
         separatorBuilder: (_, __) => const SizedBox(width: 10),
         itemBuilder: (_, i) => items[i],
+      ),
+    );
+  }
+
+  Future<void> _composeStory() async {
+    final provider = ListenableProvider.of(context);
+    if (provider.auth.usingBackend && !provider.auth.isLoggedIn) {
+      await Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => const AuthPage()),
+      );
+      if (!provider.auth.isLoggedIn) return;
+    }
+    if (!mounted) return;
+    final ok = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => const ComposeStoryPage()),
+    );
+    if (ok == true && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('故事已发布，24 小时后自动消失')),
+      );
+    }
+  }
+
+  Future<void> _openStories(StoryGroup group) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (_) => StoryViewerPage(stories: group.stories),
       ),
     );
   }

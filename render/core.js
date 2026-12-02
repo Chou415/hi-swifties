@@ -56,6 +56,7 @@ const EMPTY = {
   users: [],
   posts: [],
   videos: [],
+  stories: [],
   comments: [],
   follows: [],
   notifications: [],
@@ -82,8 +83,14 @@ export function createHandler(storage) {
     return db;
   }
 
-  async function saveDb() {
-    await storage.set("db", JSON.stringify(db));
+  // 写库串行化：并发请求各自持有同一份内存 db，如果同时 saveDb 会互相覆盖。
+  // 排队落盘，且每次落盘时取当时最新的 db 快照，避免把别的请求刚写进去的数据顶掉。
+  let saveChain = Promise.resolve();
+
+  function saveDb() {
+    const run = saveChain.then(() => storage.set("db", JSON.stringify(db)));
+    saveChain = run.catch(() => {}); // 单次失败不拖死后续写入
+    return run; // 调用方仍能收到失败，交给外层返回 500
   }
 
 function uid() {
@@ -308,6 +315,48 @@ async function route(req) {
     return json(200, { android: stat("android"), ios: stat("ios") });
   }
 
+  // ——— 故事（类似 Ins，24 小时后自动过期）———
+  if (route === "/api/stories" && req.method === "GET") {
+    const now = Date.now();
+    const items = (db.stories || [])
+      .filter((s) => new Date(s.expiresAt || 0).getTime() > now)
+      .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+    return json(200, { items });
+  }
+
+  if (route === "/api/stories" && req.method === "POST") {
+    const user = currentUser(req);
+    if (!user) return json(401, { code: "NEED_LOGIN", message: "请先登录再发故事" });
+
+    const body = await readBody(req);
+    const media = String(body.mediaUrl || "").trim();
+    if (!/^https?:\/\//i.test(media) && !media.startsWith("assets/")) {
+      return json(400, { code: "MEDIA_NOT_UPLOADED", message: "图片还没上传成功，请重试" });
+    }
+
+    const now = new Date();
+    const story = {
+      id: uid(),
+      userId: user.id,
+      userName: user.nickname || "Swiftie",
+      avatar: user.avatar || "",
+      mediaUrl: media,
+      text: String(body.text || "").trim().slice(0, 200),
+      createdAt: now.toISOString(),
+      expiresAt: new Date(now.getTime() + 24 * 3600 * 1000).toISOString(),
+    };
+
+    db.stories = db.stories || [];
+    db.stories.unshift(story);
+
+    // 过期很久的顺手清掉，db.json 不要无限变大
+    const cut = Date.now() - 7 * 24 * 3600 * 1000;
+    db.stories = db.stories.filter((s) => new Date(s.createdAt || 0).getTime() > cut);
+
+    await saveDb();
+    return json(200, story);
+  }
+
   // ——— 帖子 ———
   if (route === "/api/posts" && req.method === "GET") {
     const limit = Number(url.searchParams.get("limit") || 50);
@@ -315,23 +364,49 @@ async function route(req) {
   }
 
   if (route === "/api/posts" && req.method === "POST") {
+    // 必须登录：游客发的帖子图片只能存手机本地路径，换设备就整条裂掉。
+    const user = currentUser(req);
+    if (!user) return json(401, { code: "NEED_LOGIN", message: "请先登录再发帖" });
+
     const body = await readBody(req);
     const author = authorOf(req);
+    const content = String(body.content || "").trim();
+
+    const images = [];
+    const rawImages = Array.isArray(body.images) ? body.images : [];
+    for (const item of rawImages) {
+      const s = String(item || "").trim();
+      if (!s) continue;
+      // 只接受已经上传到服务端/内置资源的地址，手机本地路径一律拒收。
+      if (!/^https?:\/\//i.test(s) && !s.startsWith("assets/")) {
+        return json(400, {
+          code: "IMAGE_NOT_UPLOADED",
+          message: "有图片没有上传成功，请重试一次",
+        });
+      }
+      images.push(s);
+    }
+
+    if (!content) return json(400, { code: "EMPTY", message: "正文不能为空" });
+
+    const layout = body.layout === "wide" || body.layout === "tall" ? body.layout : "auto";
+
     const post = {
       id: uid(),
       authorId: author.id,
       authorName: body.authorName || author.name,
       authorAvatar: body.authorAvatar || author.avatar,
-      content: String(body.content || ""),
-      images: Array.isArray(body.images) ? body.images : [],
+      content,
+      images,
       tag: body.tag || null,
+      layout,
       time: "刚刚",
       likes: 0,
       comments: 0,
       bookmarks: 0,
       createdAt: new Date().toISOString(),
     };
-    if (!post.content.trim()) return json(400, { message: "正文不能为空" });
+
     db.posts.unshift(post);
     await saveDb();
     return json(200, post);
@@ -426,22 +501,39 @@ async function route(req) {
   }
 
   if (route === "/api/videos" && req.method === "POST") {
+    const viewer = currentUser(req);
+    if (!viewer) return json(401, { code: "NEED_LOGIN", message: "请先登录再发布视频" });
+
     const body = await readBody(req);
     const author = authorOf(req);
+
+    const cover = String(body.coverAsset || "").trim();
+    // 封面必须是服务端地址；手机本地路径换设备就打不开，直接拒收。
+    if (cover && !/^https?:\/\//i.test(cover) && !cover.startsWith("assets/")) {
+      return json(400, { code: "COVER_NOT_UPLOADED", message: "封面没有上传成功，请重试一次" });
+    }
+    const url = String(body.url || "").trim();
+    if (!url) return json(400, { code: "NO_URL", message: "视频还没上传完，请稍后重试" });
+    if (!/^https?:\/\//i.test(url)) {
+      return json(400, { code: "BAD_URL", message: "视频地址无效，请重新上传" });
+    }
+
+    const ratio = ["9:16", "16:9", "1:1"].includes(body.ratio) ? body.ratio : "9:16";
+
     const video = {
       id: uid(),
       title: String(body.title || "").trim(),
       description: String(body.description || "").trim(),
       type: body.type || "mv",
-      coverAsset: body.coverAsset || "",
-      url: body.url || "",
+      coverAsset: cover,
+      url,
       duration: body.duration || "--:--",
       date: body.date || String(new Date().getFullYear()),
       source: body.source || "粉丝投稿",
       authorId: body.authorId || author.id,
       authorName: body.authorName || author.name,
       authorAvatar: body.authorAvatar || author.avatar,
-      ratio: body.ratio || "9:16",
+      ratio,
       quality: body.quality || "1080p",
       speed: Number(body.speed || 1),
       watermarkText: body.watermarkText || "",

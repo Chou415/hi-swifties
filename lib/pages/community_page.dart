@@ -6,8 +6,10 @@ import '../data/topic_utils.dart';
 import '../main.dart';
 import '../models/post.dart';
 import '../models/video_item.dart';
+import '../services/native_bridge.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
+import '../utils/video_url.dart';
 import '../widgets/app_image.dart';
 import '../widgets/video_card.dart';
 import 'compose_post_page.dart';
@@ -16,6 +18,7 @@ import 'post_detail_page.dart';
 import 'topic_board_page.dart';
 import 'video_edit_page.dart';
 import 'video_feed_page.dart';
+import 'video_player_page.dart';
 
 /// 社区 Feed 页面：话题榜 + 话题筛选 + 图文帖子（可点赞/收藏）
 class CommunityPage extends StatefulWidget {
@@ -43,6 +46,22 @@ class _CommunityPageState extends State<CommunityPage> {
       MaterialPageRoute(builder: (_) => const VideoEditPage()),
     );
     if (mounted) setState(() {});
+  }
+
+  /// 点视频卡片直接进播放页并自动播，不再先落到滑动列表里多点一次
+  Future<void> _openVideo(BuildContext context, VideoItem video) async {
+    final url = ListenableProvider.of(context).videos.playUrl(video);
+    if (VideoUrl.isPlayable(url)) {
+      await Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => VideoPlayerPage(video: video)),
+      );
+      return;
+    }
+    final ok = await NativeBridge.openUrl(url);
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(ok ? '正在用浏览器打开' : '这条视频暂时打不开')),
+    );
   }
 
   /// 图文与视频交错混排：每 2 帖插 1 条视频，避免某一种刷屏
@@ -80,18 +99,10 @@ class _CommunityPageState extends State<CommunityPage> {
       itemBuilder: (context, i) {
         final it = items[i];
         if (it is VideoItem) {
-          final index = videos.indexWhere((v) => v.id == it.id);
           return VideoCard(
             video: it,
             likeCount: provider.videos.likeCountOf(it),
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => VideoFeedPage(
-                  videos: videos,
-                  initialIndex: index < 0 ? 0 : index,
-                ),
-              ),
-            ),
+            onTap: () => _openVideo(context, it),
           );
         }
         return _PostCard(post: it as Post);
@@ -335,12 +346,90 @@ class _PostCardState extends State<_PostCard> {
     );
   }
 
+  /// 按帖子版式渲染配图：横版 16:9 / 竖版 3:4 / 自适应三宫格
+  Widget _buildPostImages(BuildContext context, List<String> images) {
+    final layout = widget.post.layout;
+
+    if (layout == 'wide') {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(AppSpacing.radiusImage),
+        child: AspectRatio(
+          aspectRatio: 16 / 9,
+          child: Row(
+            children: [
+              for (var i = 0; i < images.length; i++)
+                Expanded(
+                  child: Padding(
+                    padding: EdgeInsets.only(right: i == images.length - 1 ? 0 : 2),
+                    child: AppImage(path: images[i], fit: BoxFit.cover),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (layout == 'tall') {
+      final width = MediaQuery.of(context).size.width * 0.62;
+      return Align(
+        alignment: Alignment.centerLeft,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(AppSpacing.radiusImage),
+          child: SizedBox(
+            width: width,
+            child: AspectRatio(
+              aspectRatio: 3 / 4,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  AppImage(path: images.first, fit: BoxFit.cover),
+                  if (images.length > 1)
+                    Positioned(
+                      right: 8,
+                      bottom: 8,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: Colors.black54,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          '+${images.length - 1}',
+                          style: const TextStyle(color: Colors.white, fontSize: 11),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return SizedBox(
+      height: 150,
+      child: Row(
+        children: [
+          for (final img in images)
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: AppImage(path: img, height: 150, radius: AppSpacing.radiusImage),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final provider = ListenableProvider.of(context);
     final store = provider.posts as PostStore;
     final post = widget.post;
-    final images = post.images.take(3).toList();
+    final images = post.images.take(post.layout == 'auto' ? 3 : 4).toList();
     final liked = store.isLiked(post.id);
     final bookmarked = store.isBookmarked(post.id);
     final commentCount = provider.comments.countForPost(post.id);
@@ -405,24 +494,7 @@ class _PostCardState extends State<_PostCard> {
             Text(post.content, style: AppTextStyles.bodyStyle(context)),
             if (images.isNotEmpty) ...[
               const SizedBox(height: AppSpacing.gapSmall),
-              SizedBox(
-                height: 150,
-                child: Row(
-                  children: [
-                    for (final img in images)
-                      Expanded(
-                        child: Padding(
-                          padding: const EdgeInsets.only(right: 6),
-                          child: AppImage(
-                            path: img,
-                            height: 150,
-                            radius: AppSpacing.radiusImage,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
+              _buildPostImages(context, images),
             ],
             const SizedBox(height: AppSpacing.gapSmall),
             Row(

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../data/auth_api.dart';
+import '../data/image_upload.dart';
 import '../data/video_upload.dart';
 import '../main.dart';
 import '../models/video_item.dart';
@@ -194,6 +195,17 @@ class _VideoEditPageState extends State<VideoEditPage> {
       if (cover != null && cover.isNotEmpty) {
         final saved = await NativeBridge.saveLocalImage(cover);
         if (saved != null && saved.isNotEmpty) cover = saved;
+
+        // 封面必须传到服务器：只存手机本地路径的话，别人和重装后的自己都看不到。
+        final remoteCover = await ImageUploadService.upload(cover);
+        if (remoteCover != null && remoteCover.startsWith('http')) {
+          cover = remoteCover;
+        } else if (ImageUploadService.canUpload) {
+          if (!mounted) return;
+          setState(() => _busy = false);
+          _toast('封面没传上去，检查网络后再发一次');
+          return;
+        }
       }
       await provider.videos.addVideo(
         title: _titleController.text,
