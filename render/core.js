@@ -176,6 +176,8 @@ const MIME = {
 };
 
 const MAX_UPLOAD = 5 * 1024 * 1024;
+// GitHub contents API 单文件写不进去超过 ~1MB 的内容，超过就切片存
+const IMG_INLINE_MAX = 600 * 1024;
 // 视频走原始二进制上传：Netlify 请求体上限 6MB，留一点余量给 header
 const MAX_VIDEO_UPLOAD = 4608 * 1024; // 4.5MB，实测 Netlify 请求体 4.8MB 左右被 413
 
@@ -832,6 +834,8 @@ async function route(req) {
   }
 
   // ——— 上传（Blob 存 base64，单文件 5MB 上限）———
+  // GitHub contents API 单文件只能写到 1MB 左右，超过就写不进去，头像/配图会变成 404。
+  // 所以大于 IMG_INLINE_MAX 的文件切片存，GET 时再拼回一整块，客户端用的 URL 完全不变。
   if (route === "/api/upload" && req.method === "POST") {
     const body = await readBody(req);
     const match = String(body.dataUrl || "").match(/^data:([^;]+);base64,(.*)$/);
@@ -841,20 +845,62 @@ async function route(req) {
     if (b64.length * 0.75 > MAX_UPLOAD) return json(400, { message: "文件太大，请控制在 5MB 以内" });
     const ext = mime.includes("mp4") ? "mp4" : mime.includes("webm") ? "webm" : mime.includes("png") ? "png" : mime.includes("webp") ? "webp" : "jpg";
     const fileName = `${uid()}.${ext}`;
-    await storage.set(`uploads/${fileName}`, b64);
-    return json(200, { url: "/uploads/" + fileName, mime });
+
+    if (b64.length * 0.75 <= IMG_INLINE_MAX) {
+      await storage.set(`uploads/${fileName}`, b64);
+      return json(200, { url: "/uploads/" + fileName, mime, channel: "inline" });
+    }
+
+    // 大图：分成 600KB 一片（base64 后约 800KB，稳在 Git 单文件限制内）
+    const bin = atob(b64);
+    const total = bin.length;
+    const parts = Math.ceil(total / IMG_INLINE_MAX);
+    for (let i = 0; i < parts; i++) {
+      const slice = bin.slice(i * IMG_INLINE_MAX, Math.min((i + 1) * IMG_INLINE_MAX, total));
+      await storage.set(`uploads/${fileName}/part-${i}`, btoa(slice));
+    }
+    await storage.set(`uploads/${fileName}/meta`, JSON.stringify({ size: total, parts, mime, ext }));
+    return json(200, { url: "/uploads/" + fileName, mime, channel: "chunked" });
   }
 
   if (route.startsWith("/uploads/") && req.method === "GET") {
     const name = route.slice("/uploads/".length).split("/").pop() || "";
-    const b64 = await storage.get(`uploads/${name}`);
-    if (!b64) return json(404, { message: "文件不存在" });
     const ext = (name.split(".").pop() || "").toLowerCase();
-    const bin = atob(typeof b64 === "string" ? b64 : "");
-    const bytes = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    return new Response(bytes, {
-      headers: { ...CORS, "Content-Type": MIME[ext] || "application/octet-stream" },
+    const headers = {
+      ...CORS,
+      "Content-Type": MIME[ext] || "application/octet-stream",
+      "Cache-Control": "public, max-age=86400",
+    };
+
+    const b64 = await storage.get(`uploads/${name}`);
+    if (b64) {
+      const bin = atob(typeof b64 === "string" ? b64 : "");
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return new Response(bytes, { headers });
+    }
+
+    // 分片存的大图：读回所有片拼成完整文件
+    const rawMeta = await storage.get(`uploads/${name}/meta`);
+    if (!rawMeta) return json(404, { message: "文件不存在" });
+    let meta;
+    try {
+      meta = JSON.parse(typeof rawMeta === "string" ? rawMeta : new TextDecoder().decode(rawMeta));
+    } catch {
+      return json(500, { message: "文件索引损坏" });
+    }
+    const parts = Number(meta.parts || 0);
+    const size = Number(meta.size || 0);
+    const buf = new Uint8Array(size);
+    let at = 0;
+    for (let i = 0; i < parts; i++) {
+      const piece = await storage.get(`uploads/${name}/part-${i}`);
+      if (!piece) return json(500, { message: "文件分片缺失，请重新上传" });
+      const bin = atob(typeof piece === "string" ? piece : "");
+      for (let k = 0; k < bin.length; k++) buf[at++] = bin.charCodeAt(k);
+    }
+    return new Response(buf.subarray(0, at), {
+      headers: { ...headers, "Content-Type": meta.mime || headers["Content-Type"] },
     });
   }
 
