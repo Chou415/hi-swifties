@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hi, Swifties · 站长面板</title>
+<style>
+  :root { --p:#E5636E; --psoft:#F7B8BE; --plight:#FDE3E5; --bg:#FDF6F7; --ink:#2B2128; --hint:#7D6B72; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin:0; padding:16px 14px 40px; background:var(--bg); color:var(--ink);
+    font-family:-apple-system,"PingFang SC","Noto Sans CJK SC",sans-serif; font-size:14px; }
+  h1 { font-size:19px; margin:0 0 4px; }
+  .sub { color:var(--hint); font-size:12px; margin-bottom:14px; }
+  .card { background:#fff; border-radius:14px; padding:14px; margin-bottom:12px;
+    box-shadow:0 4px 14px rgba(242,194,199,.35); }
+  .row { display:flex; gap:8px; align-items:center; }
+  input[type=password], input[type=text] { flex:1; padding:10px 12px; border:1px solid var(--plight);
+    border-radius:10px; font-size:14px; background:#FFFDFD; color:var(--ink); }
+  button { border:0; border-radius:10px; padding:10px 14px; font-size:13px; font-weight:600;
+    background:var(--p); color:#fff; }
+  button.ghost { background:#fff; color:var(--p); border:1px solid var(--psoft); }
+  button.danger { background:#fff; color:#C9483F; border:1px solid #F3C9C7; }
+  button:active { opacity:.75; }
+  .stats { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:10px; }
+  .stat { background:var(--plight); border-radius:10px; padding:8px; text-align:center; }
+  .stat b { display:block; font-size:17px; }
+  .stat span { font-size:11px; color:var(--hint); }
+  .tabs { display:flex; gap:6px; margin:14px 0 10px; overflow-x:auto; }
+  .tab { padding:7px 12px; border-radius:20px; background:#fff; border:1px solid var(--plight);
+    font-size:13px; white-space:nowrap; color:var(--hint); }
+  .tab.on { background:var(--p); border-color:var(--p); color:#fff; }
+  .item { background:#fff; border-radius:12px; padding:11px 12px; margin-bottom:8px;
+    box-shadow:0 2px 8px rgba(242,194,199,.28); }
+  .item .t { font-weight:600; font-size:13.5px; word-break:break-all; }
+  .item .m { color:var(--hint); font-size:11.5px; margin-top:3px; word-break:break-all; }
+  .item .acts { display:flex; gap:6px; margin-top:8px; flex-wrap:wrap; }
+  .item .acts button { padding:6px 11px; font-size:12px; }
+  .tag { display:inline-block; font-size:10.5px; padding:1px 7px; border-radius:20px;
+    background:var(--plight); color:#B03A34; margin-left:5px; }
+  .tag.ban { background:#FBE0DE; color:#A02B22; }
+  .empty { text-align:center; color:var(--hint); padding:26px 0; font-size:13px; }
+  .toast { position:fixed; left:50%; bottom:26px; transform:translateX(-50%);
+    background:rgba(43,33,40,.92); color:#fff; padding:9px 16px; border-radius:20px;
+    font-size:13px; opacity:0; transition:opacity .2s; pointer-events:none; }
+  .toast.show { opacity:1; }
+</style>
+</head>
+<body>
+<h1>Hi, Swifties · 站长面板</h1>
+<div class="sub">只有拿着站长密钥的人能操作</div>
+
+<div class="card">
+  <div class="row">
+    <input id="key" type="password" placeholder="站长密钥" autocomplete="current-password">
+    <button onclick="saveKey()">进入</button>
+  </div>
+  <div class="stats">
+    <div class="stat"><b id="s-users">-</b><span>注册用户</span></div>
+    <div class="stat"><b id="s-posts">-</b><span>帖子</span></div>
+    <div class="stat"><b id="s-invites">-</b><span>剩余邀请码</span></div>
+  </div>
+</div>
+
+<div class="tabs">
+  <div class="tab on" data-tab="users">用户</div>
+  <div class="tab" data-tab="posts">帖子</div>
+  <div class="tab" data-tab="comments">评论</div>
+  <div class="tab" data-tab="invites">邀请码</div>
+</div>
+<div id="list"></div>
+<div class="toast" id="toast"></div>
+
+<script>
+let KEY = localStorage.getItem('swifties_admin_key') || '';
+let TAB = 'users';
+const $ = (id) => document.getElementById(id);
+
+function toast(msg) {
+  const t = $('toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 1800);
+}
+function saveKey() {
+  KEY = $('key').value.trim();
+  localStorage.setItem('swifties_admin_key', KEY);
+  load();
+}
+async function api(path, method = 'GET', body) {
+  const res = await fetch(path, {
+    method,
+    headers: { 'Content-Type': 'application/json', 'x-survey-key': KEY },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.message || ('HTTP ' + res.status));
+  return data;
+}
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+}
+async function load() {
+  if (!KEY) { $('list').innerHTML = '<div class="empty">先填站长密钥</div>'; return; }
+  try {
+    const st = await api('/admin/stats?key=' + encodeURIComponent(KEY));
+    $('s-users').textContent = st.users;
+    $('s-posts').textContent = st.posts;
+    $('s-invites').textContent = st.invites - st.invitesUsed;
+    const d = await api('/admin/' + TAB + '?key=' + encodeURIComponent(KEY) + '&limit=200');
+    render(d.items || []);
+  } catch (e) {
+    $('list').innerHTML = '<div class="empty">' + esc(e.message) + '</div>';
+  }
+}
+function render(items) {
+  if (!items.length) { $('list').innerHTML = '<div class="empty">这里还是空的</div>'; return; }
+  $('list').innerHTML = items.map(itemHtml).join('');
+}
+function itemHtml(it) {
+  if (TAB === 'users') {
+    return `<div class="item">
+      <div class="t">${esc(it.nickname)} ${it.banned ? '<span class="tag ban">已停用</span>' : ''}</div>
+      <div class="m">${esc(it.email)} · 注册 ${esc((it.createdAt || '').slice(0, 10))} · 帖子 ${it.posts}</div>
+      <div class="acts">
+        ${it.banned
+          ? `<button class="ghost" onclick="act('/admin/user/unban',{email:'${esc(it.email)}'},'已解封')">解封</button>`
+          : `<button class="danger" onclick="act('/admin/user/ban',{email:'${esc(it.email)}'},'已停用')">停用账号</button>`}
+        <button class="danger" onclick="if(confirm('彻底删除该账号及其全部内容？'))act('/admin/user/delete',{email:'${esc(it.email)}'},'已删除')">删除账号</button>
+      </div>
+    </div>`;
+  }
+  if (TAB === 'posts') {
+    return `<div class="item">
+      <div class="t">${esc((it.content || '').slice(0, 80))}</div>
+      <div class="m">${esc(it.authorName)} · ${esc((it.createdAt || '').slice(0, 16).replace('T', ' '))}</div>
+      <div class="acts">
+        <button class="danger" onclick="if(confirm('删除这条帖子？'))act('/api/posts/${esc(it.id)}/delete',null,'已删除')">删除</button>
+      </div>
+    </div>`;
+  }
+  if (TAB === 'comments') {
+    return `<div class="item">
+      <div class="t">${esc((it.content || '').slice(0, 80))}</div>
+      <div class="m">${esc(it.authorName)} · ${esc((it.createdAt || '').slice(0, 16).replace('T', ' '))}</div>
+      <div class="acts">
+        <button class="danger" onclick="act('/admin/comment/delete',{id:'${esc(it.id)}'},'已删除')">删除</button>
+      </div>
+    </div>`;
+  }
+  return `<div class="item">
+    <div class="t">${esc(it.code)} ${it.usedBy ? '<span class="tag">已使用</span>' : ''} ${it.reusable ? '<span class="tag">可重复</span>' : ''}</div>
+    <div class="m">${esc(it.group)}${it.usedAt ? ' · 用掉于 ' + esc(it.usedAt.slice(0, 10)) : ''}</div>
+  </div>`;
+}
+async function act(path, body, okMsg) {
+  try {
+    if (path.startsWith('/api/')) {
+      await fetch(path, { method: 'POST', headers: { 'x-survey-key': KEY } }).then(async (r) => {
+        if (!r.ok) throw new Error('操作失败');
+      });
+    } else {
+      await api(path, 'POST', body);
+    }
+    toast(okMsg || '完成');
+    load();
+  } catch (e) { toast(e.message || '失败'); }
+}
+document.querySelectorAll('.tab').forEach((t) => {
+  t.onclick = () => {
+    document.querySelectorAll('.tab').forEach((x) => x.classList.remove('on'));
+    t.classList.add('on'); TAB = t.dataset.tab; load();
+  };
+});
+$('key').value = KEY;
+load();
+</script>
+</body>
+</html>
