@@ -433,6 +433,21 @@ async function route(req) {
     }
   }
 
+  // 站长删帖：清理违规内容或自己造出来的测试数据（密钥鉴权，不走登录态）
+  {
+    const m = route.match(/^\/api\/posts\/([^/]+)\/delete$/);
+    if (m && req.method === "POST") {
+      const key = String(req.headers.get("x-survey-key") || url.searchParams.get("key") || "");
+      if (key !== SURVEY_KEY) return json(403, { message: "无权操作" });
+      const i = db.posts.findIndex((p) => p.id === m[1]);
+      if (i < 0) return json(404, { message: "帖子不存在" });
+      const [gone] = db.posts.splice(i, 1);
+      db.comments = (db.comments || []).filter((c) => c.postId !== gone.id);
+      await saveDb();
+      return json(200, { ok: true, id: gone.id });
+    }
+  }
+
   // ——— 评论 ———
   {
     const m = route.match(/^\/api\/posts\/([^/]+)\/comments$/);
