@@ -183,6 +183,12 @@ async function readBody(req) {
   }
 }
 
+/// 邀请码归一化：转大写、去掉连字符/空格/下划线等所有非字母数字字符，
+/// 避免复制时带符号或全角破折号导致误判「不正确」。
+function normInviteCode(s) {
+  return String(s || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+}
+
 function currentUser(req) {
   const auth = req.headers.get("authorization") || "";
   const token = auth.replace(/^Bearer\s+/i, "").trim();
@@ -268,9 +274,9 @@ async function route(req) {
 
     let slot = null;
     if (!INVITE_FREE) {
-      const inviteCode = String(body.inviteCode || body.code || "").replace(/\s+/g, "").toUpperCase();
+      const inviteCode = normInviteCode(body.inviteCode || body.code || "");
       if (!inviteCode) return json(400, { message: "还需要内测邀请码" });
-      slot = db.invites.find((i) => i.code === inviteCode);
+      slot = db.invites.find((i) => normInviteCode(i.code) === inviteCode);
       if (!slot) return json(400, { message: "邀请码不正确，请核对后重输" });
       if (slot.usedBy && !slot.reusable) return json(400, { message: "这个邀请码已经被用过了" });
     }
@@ -1013,9 +1019,9 @@ async function route(req) {
   // ——— 内测问卷 ———
   if (route === "/api/survey" && req.method === "POST") {
     const body = await readBody(req);
-    const code = String(body.code || "").replace(/\s+/g, "").toUpperCase();
+    const code = normInviteCode(body.code || "");
     if (!code) return json(400, { message: "请填内测邀请码" });
-    const slot = db.invites.find((i) => i.code === code);
+    const slot = db.invites.find((i) => normInviteCode(i.code) === code);
     if (!slot) return json(400, { message: "这个邀请码不在内测名单里，核对一下大小写和中间的横杠" });
     if (slot.group !== "android" && slot.group !== "ios") return json(200, { ok: true, seq: 0, test: true });
     const rating = Number(body.rating || 0);
