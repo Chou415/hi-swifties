@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../data/auth_api.dart';
+import '../data/draft_store.dart';
 import '../data/image_upload.dart';
 import '../data/topic_utils.dart';
 import '../main.dart';
@@ -12,7 +13,10 @@ import 'auth_page.dart';
 
 /// 发帖页：正文 + 九宫格配图 + 版式（横版 / 竖版）+ 分类话题
 class ComposePostPage extends StatefulWidget {
-  const ComposePostPage({super.key});
+  const ComposePostPage({super.key, this.draft});
+
+  /// 从草稿箱继续编辑时回填；为空表示全新发帖。
+  final DraftItem? draft;
 
   @override
   State<ComposePostPage> createState() => _ComposePostPageState();
@@ -37,6 +41,14 @@ class _ComposePostPageState extends State<ComposePostPage> {
   @override
   void initState() {
     super.initState();
+    final d = widget.draft;
+    if (d != null) {
+      _contentController.text = d.content;
+      _tag = d.tag.isEmpty ? '专辑' : d.tag;
+      final layout = d.extra['layout']?.toString();
+      if (layout == 'wide' || layout == 'tall') _layout = layout!;
+      _images.addAll(d.images);
+    }
     _contentController.addListener(_onTextChanged);
   }
 
@@ -73,6 +85,25 @@ class _ComposePostPageState extends State<ComposePostPage> {
     if (go == true && mounted) {
       await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AuthPage()));
     }
+  }
+
+  Future<void> _saveDraft() async {
+    final content = _contentController.text.trim();
+    if (content.isEmpty && _images.isEmpty) {
+      _toast('先写点内容或加张图再存草稿');
+      return;
+    }
+    await DraftStore.instance.savePostDraft(
+      id: widget.draft?.id,
+      content: content,
+      tag: _tag,
+      layout: _layout,
+      images: List<String>.from(_images),
+    );
+    if (!mounted) return;
+    Navigator.of(context).pop();
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('草稿已保存')));
   }
 
   Future<void> _pickImage() async {
@@ -226,6 +257,9 @@ class _ComposePostPageState extends State<ComposePostPage> {
     }
 
     if (!mounted) return;
+    if (widget.draft != null) {
+      await DraftStore.instance.deleteDraft(widget.draft!.id);
+    }
     final messenger = ScaffoldMessenger.of(context);
     setState(() => _busy = false);
     Navigator.of(context).pop();
@@ -243,6 +277,12 @@ class _ComposePostPageState extends State<ComposePostPage> {
       appBar: AppBar(
         title: const Text('发布帖子'),
         actions: [
+          TextButton.icon(
+            onPressed: _busy ? null : _saveDraft,
+            icon: const Icon(Icons.save_outlined, size: 18),
+            label: const Text('草稿'),
+            style: TextButton.styleFrom(foregroundColor: AppColors.textSecondary),
+          ),
           Padding(
             padding: const EdgeInsets.only(right: 12),
             child: Center(

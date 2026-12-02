@@ -152,6 +152,21 @@ class PostStore extends ChangeNotifier {
     return _posts.where((p) => p.tag == tag).toList();
   }
 
+  /// 删除自己发布的帖子：在线由后端鉴权（只能删自己的），离线删本机记录。
+  Future<void> deleteMyPost(String postId) async {
+    if (ApiConfig.hasBackend) {
+      await ApiClient.instance.post('/api/posts/$postId/delete', {});
+    }
+    _posts.removeWhere((p) => p.id == postId);
+    _likes.remove(postId);
+    _bookmarks.remove(postId);
+    if (!ApiConfig.hasBackend) {
+      final prefs = await SharedPreferences.getInstance();
+      await _persistUserPosts(prefs);
+    }
+    notifyListeners();
+  }
+
   // —— 点赞 / 收藏 ——
 
   bool isLiked(String postId) => _liked.contains(postId);

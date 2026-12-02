@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../data/auth_api.dart';
+import '../data/draft_store.dart';
 import '../data/image_upload.dart';
 import '../data/video_upload.dart';
 import '../main.dart';
@@ -20,7 +21,10 @@ import 'auth_page.dart';
 /// - 字幕：多条时间段字幕
 /// 顶部实时预览，所见即所得。
 class VideoEditPage extends StatefulWidget {
-  const VideoEditPage({super.key});
+  const VideoEditPage({super.key, this.draft});
+
+  /// 从草稿箱继续编辑时回填；为空表示全新投稿。
+  final DraftItem? draft;
 
   @override
   State<VideoEditPage> createState() => _VideoEditPageState();
@@ -56,6 +60,38 @@ class _VideoEditPageState extends State<VideoEditPage> {
   double _watermarkSize = 14;
 
   final List<VideoSubtitle> _subtitles = [];
+
+  @override
+  void initState() {
+    super.initState();
+    final d = widget.draft;
+    if (d == null) return;
+    _titleController.text = d.title;
+    _descController.text = d.content;
+    _type = VideoTypeX.fromName(d.tag, VideoType.live);
+    if (d.images.isNotEmpty) _coverPath = d.images.first;
+    final ex = d.extra;
+    _videoPath = ex['videoPath']?.toString();
+    if (d.url.startsWith('http')) _remoteUrl = d.url;
+    _urlController.text = d.url;
+    _durationController.text = ex['duration']?.toString() ?? '';
+    _ratio = ex['ratio']?.toString() ?? _ratio;
+    _quality = ex['quality']?.toString() ?? _quality;
+    _speed = (ex['speed'] as num?)?.toDouble() ?? _speed;
+    final savedWatermark = ex['watermarkText']?.toString();
+    if (savedWatermark != null) _watermarkController.text = savedWatermark;
+    _watermarkPosition =
+        WatermarkPositionX.fromName(ex['watermarkPosition']?.toString());
+    _watermarkOpacity =
+        (ex['watermarkOpacity'] as num?)?.toDouble() ?? _watermarkOpacity;
+    _watermarkSize =
+        (ex['watermarkSize'] as num?)?.toDouble() ?? _watermarkSize;
+    final subs = ex['subtitles'] as List?;
+    if (subs != null) {
+      _subtitles.addAll(subs
+          .map((e) => VideoSubtitle.fromJson((e as Map).cast<String, dynamic>())));
+    }
+  }
 
   @override
   void dispose() {
@@ -119,6 +155,39 @@ class _VideoEditPageState extends State<VideoEditPage> {
     if (still.usingBackend && (still.token == null || still.token!.isEmpty)) {
       Navigator.of(context).pop();
     }
+  }
+
+  Future<void> _saveDraft() async {
+    final title = _titleController.text.trim();
+    final hasVideo = (_videoPath ?? '').isNotEmpty || _urlController.text.trim().isNotEmpty;
+    if (title.isEmpty && !hasVideo) {
+      _toast('先选好视频或写个标题再存草稿');
+      return;
+    }
+    await DraftStore.instance.saveVideoDraft(
+      id: widget.draft?.id,
+      title: title,
+      description: _descController.text.trim(),
+      type: _type.name,
+      cover: _coverPath ?? '',
+      url: (_remoteUrl ?? _urlController.text).trim(),
+      videoPath: _videoPath ?? '',
+      extra: {
+        'duration': _durationController.text,
+        'ratio': _ratio,
+        'quality': _quality,
+        'speed': _speed,
+        'watermarkText': _watermarkController.text,
+        'watermarkPosition': _watermarkPosition.name,
+        'watermarkOpacity': _watermarkOpacity,
+        'watermarkSize': _watermarkSize,
+        'subtitles': _subtitles.map((e) => e.toJson()).toList(),
+      },
+    );
+    if (!mounted) return;
+    Navigator.of(context).pop();
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('草稿已保存')));
   }
 
   Future<void> _pickCover() async {
@@ -301,6 +370,9 @@ class _VideoEditPageState extends State<VideoEditPage> {
       return;
     }
     if (!mounted) return;
+    if (widget.draft != null) {
+      await DraftStore.instance.deleteDraft(widget.draft!.id);
+    }
     final messenger = ScaffoldMessenger.of(context);
     setState(() => _busy = false);
     Navigator.of(context).pop(true);
@@ -334,6 +406,10 @@ class _VideoEditPageState extends State<VideoEditPage> {
       appBar: AppBar(
         title: const Text('编辑并投稿'),
         actions: [
+          TextButton(
+            onPressed: _busy ? null : _saveDraft,
+            child: const Text('草稿'),
+          ),
           TextButton(
             onPressed: _busy ? null : _submit,
             child: Text(_busy ? '发布中…' : '发布'),

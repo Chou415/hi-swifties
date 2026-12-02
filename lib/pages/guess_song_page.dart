@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:math';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, kIsWeb, TargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import 'package:webview_flutter_android/webview_flutter_android.dart';
 
 import '../theme/app_colors.dart';
 
@@ -118,10 +120,21 @@ class _GuessSongPageState extends State<GuessSongPage> {
     final url = 'https://player.bilibili.com/player.html'
         '?bvid=${_current.bvid}&page=1&high_quality=1&danmaku=0'
         '&autoplay=1&as_wide=1&t=${_current.startSec}';
-    final controller = WebViewController()
+    final controller = WebViewController();
+    controller
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setBackgroundColor(Colors.black)
+      ..setNavigationDelegate(NavigationDelegate(
+        onPageFinished: (_) => _unlockAudio(controller),
+      ))
       ..loadRequest(Uri.parse(url));
+
+    // 安卓 WebView 默认要求用户手势才能出声，关掉它，内嵌播放器才能自动播放
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      (controller.platform as AndroidWebViewController)
+          .setMediaPlaybackRequiresUserGesture(false);
+    }
+
     setState(() {
       _web = controller;
       _playing = true;
@@ -149,6 +162,25 @@ class _GuessSongPageState extends State<GuessSongPage> {
       _playing = false;
       _left = 0;
     });
+  }
+
+  /// 页面加载后兜底解除静音并触发播放：部分机型自动播放仍被拦，
+  /// 等播放器把 video 元素挂上来后再主动 play 几次。
+  Future<void> _unlockAudio(WebViewController controller) async {
+    const js = '''
+    (function () {
+      function go() {
+        var v = document.querySelector('video');
+        if (v) { v.muted = false; if (v.play) { v.play(); } }
+      }
+      go();
+      setTimeout(go, 600);
+      setTimeout(go, 1500);
+    })();
+    ''';
+    try {
+      await controller.runJavaScript(js);
+    } catch (_) {}
   }
 
   Future<void> _pick(String option) async {

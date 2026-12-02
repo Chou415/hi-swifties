@@ -20,6 +20,7 @@ import 'edit_profile_page.dart';
 import 'faq_page.dart';
 import 'favorites_page.dart';
 import 'guess_song_page.dart';
+import 'manage_manuscripts_page.dart';
 import 'points_page.dart';
 import 'post_detail_page.dart';
 import 'release_admin_page.dart';
@@ -328,6 +329,12 @@ class _ProfilePageState extends State<ProfilePage> {
                       title: '流量数据',
                       trailing: '${user.totalViews} 次浏览',
                       onTap: () => _open(const StatsPage()),
+                    ),
+                    _Entry(
+                      icon: Icons.folder_outlined,
+                      title: '稿件管理',
+                      trailing: '草稿 · 已发布',
+                      onTap: () => _open(const ManageManuscriptsPage()),
                     ),
                     _Entry(
                       icon: Icons.bookmark_outline,

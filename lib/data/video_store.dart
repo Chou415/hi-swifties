@@ -98,6 +98,18 @@ class VideoStore extends ChangeNotifier {
     return null;
   }
 
+  /// 删除自己发布的视频：在线由后端鉴权（只能删自己的），离线删本机记录。
+  Future<void> deleteMyVideo(String videoId) async {
+    if (ApiConfig.hasBackend) {
+      await ApiClient.instance.post('/api/videos/$videoId/delete', {});
+      _remoteItems.removeWhere((v) => v.id == videoId);
+    } else {
+      _userItems.removeWhere((v) => v.id == videoId);
+      await _persist();
+    }
+    notifyListeners();
+  }
+
   /// 沉浸流顺序：按发布时间倒序（新投稿在前），内置条目按原顺序垫后
   List<VideoItem> feedOrder() => items;
 

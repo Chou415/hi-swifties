@@ -537,14 +537,19 @@ async function route(req) {
     }
   }
 
-  // 站长删帖：清理违规内容或自己造出来的测试数据（密钥鉴权，不走登录态）
+  // 删帖：站长密钥可删任意；普通登录用户只能删自己发的
   {
     const m = route.match(/^\/api\/posts\/([^/]+)\/delete$/);
     if (m && req.method === "POST") {
       const key = String(req.headers.get("x-survey-key") || url.searchParams.get("key") || "");
-      if (key !== SURVEY_KEY) return json(403, { message: "无权操作" });
+      const admin = key === SURVEY_KEY;
+      const user = currentUser(req);
       const i = db.posts.findIndex((p) => p.id === m[1]);
       if (i < 0) return json(404, { message: "帖子不存在" });
+      const target = db.posts[i];
+      if (!admin && (!user || target.authorId !== user.id)) {
+        return json(403, { message: "只能删除自己发布的帖子" });
+      }
       const [gone] = db.posts.splice(i, 1);
       db.comments = (db.comments || []).filter((c) => c.postId !== gone.id);
       await saveDb();
@@ -684,6 +689,24 @@ async function route(req) {
       );
     await saveDb();
     return json(200, video);
+  }
+
+  // 本人删视频：登录态，只能删自己发的
+  {
+    const m = route.match(/^\/api\/videos\/([^/]+)\/delete$/);
+    if (m && req.method === "POST") {
+      const user = currentUser(req);
+      if (!user) return json(401, { code: "NEED_LOGIN", message: "请先登录" });
+      const i = db.videos.findIndex((v) => v.id === m[1]);
+      if (i < 0) return json(404, { message: "视频不存在" });
+      const target = db.videos[i];
+      if (target.authorId !== user.id) {
+        return json(403, { message: "只能删除自己发布的视频" });
+      }
+      const [gone] = db.videos.splice(i, 1);
+      await saveDb();
+      return json(200, { ok: true, id: gone.id });
+    }
   }
 
   {
