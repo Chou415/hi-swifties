@@ -34,6 +34,18 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   int _tab = 0;
 
+  Future<void> _refreshAll() async {
+    final provider = ListenableProvider.of(context);
+    try {
+      await Future.wait([
+        provider.posts.refresh(),
+        provider.videos.refresh(),
+        provider.news.refresh(),
+      ]);
+    } catch (_) {}
+    if (mounted) setState(() {});
+  }
+
   void _push(Widget page) {
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
   }
@@ -159,6 +171,8 @@ class _HomePageState extends State<HomePage> {
         children: [
           const HandwrittenTitle('Hi, Swifties', size: 31),
           const Spacer(),
+          RefreshGhostButton(onRefresh: _refreshAll),
+          const SizedBox(width: 9),
           CircleGhostButton(
             icon: Icons.search,
             onTap: () => _push(const SearchPage()),

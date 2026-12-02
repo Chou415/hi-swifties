@@ -152,8 +152,13 @@ function publicUser(u) {
     bio: u.bio || "",
     avatar: u.avatar || "",
     createdAt: u.createdAt,
+    // 黄V资深创作者：站长审核通过后为 true
+    creator: u.creatorStatus === "approved",
+    creatorStatus: u.creatorStatus || null,
+    creatorSince: u.creatorSince || null,
   };
 }
+
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -236,6 +241,10 @@ const MAX_VIDEO_UPLOAD = 4608 * 1024; // 4.5MB，实测 Netlify 请求体 4.8MB 
 }
 
 async function route(req) {
+  // 粉丝数：关注关系里 followingId 指向该用户的数量
+  const followerCount = (userId) =>
+    userId ? db.follows.filter((f) => f.followingId === userId).length : 0;
+
   await loadDb();
   const url = new URL(req.url);
   const route = url.pathname.replace(/\/+$/, "") || "/";
@@ -285,7 +294,7 @@ async function route(req) {
     }
     db.users.push(user);
     await saveDb();
-    return json(200, { token: user.token, user: publicUser(user) });
+    return json(200, { token: user.token, user: { ...publicUser(user), followers: followerCount(user.id) } });
   }
 
   if (route === "/auth/login" && req.method === "POST") {
@@ -301,7 +310,7 @@ async function route(req) {
     }
     if (!user.token) user.token = uid().replace(/-/g, "");
     await saveDb();
-    return json(200, { token: user.token, user: publicUser(user) });
+    return json(200, { token: user.token, user: { ...publicUser(user), followers: followerCount(user.id) } });
   }
 
   // 站长重置会员密码：用户忘了密码就找站长，不用手动改数据文件。
@@ -326,7 +335,41 @@ async function route(req) {
   if (route === "/auth/me" && req.method === "GET") {
     const user = currentUser(req);
     if (!user) return json(401, { message: "登录已过期" });
-    return json(200, { user: publicUser(user) });
+    return json(200, { user: { ...publicUser(user), followers: followerCount(user.id) } });
+  }
+
+  // ——— 黄V资深创作者：粉丝满 200 可申请，站长审核 ———
+  if (route === "/api/creator/me" && req.method === "GET") {
+    const user = currentUser(req);
+    if (!user) return json(401, { message: "登录已过期" });
+    const followers = followerCount(user.id);
+    return json(200, {
+      followers,
+      threshold: 200,
+      status: user.creatorStatus || "none",
+      canApply: followers >= 200 && user.creatorStatus !== "approved" && user.creatorStatus !== "pending",
+      creator: user.creatorStatus === "approved",
+      creatorSince: user.creatorSince || null,
+    });
+  }
+
+  if (route === "/api/creator/apply" && req.method === "POST") {
+    const user = currentUser(req);
+    if (!user) return json(401, { message: "请先登录" });
+    const followers = followerCount(user.id);
+    if (user.creatorStatus === "approved") {
+      return json(400, { message: "你已经是资深创作者了" });
+    }
+    if (user.creatorStatus === "pending") {
+      return json(400, { message: "申请已经提交，等站长审核就好" });
+    }
+    if (followers < 200) {
+      return json(400, { message: `粉丝数还不够，还差 ${200 - followers} 个` });
+    }
+    user.creatorStatus = "pending";
+    user.creatorAppliedAt = new Date().toISOString();
+    await saveDb();
+    return json(200, { ok: true, status: "pending", followers });
   }
 
   // 修改个人资料：昵称 / 简介 / 头像（头像只收 http 网络地址，本地路径不入库）
@@ -342,7 +385,7 @@ async function route(req) {
       if (avatar.startsWith("http")) user.avatar = avatar;
     }
     await saveDb();
-    return json(200, { token: user.token, user: publicUser(user) });
+    return json(200, { token: user.token, user: { ...publicUser(user), followers: followerCount(user.id) } });
   }
 
   if (route === "/auth/logout" && req.method === "POST") {
@@ -1192,6 +1235,38 @@ async function route(req) {
           usedBy: i.usedBy || null, usedAt: i.usedAt || null,
         })),
       });
+    }
+
+    // 黄V申请列表：status=pending 只看待审
+    if (route === "/admin/creators" && req.method === "GET") {
+      const onlyPending = url.searchParams.get("status") === "pending";
+      const items = db.users
+        .filter((u) => (onlyPending ? u.creatorStatus === "pending" : !!u.creatorStatus))
+        .map((u) => ({
+          email: u.email,
+          nickname: u.nickname,
+          status: u.creatorStatus,
+          appliedAt: u.creatorAppliedAt || null,
+          creatorSince: u.creatorSince || null,
+          followers: followerCount(u.id),
+        }));
+      return json(200, { items });
+    }
+
+    if (route === "/admin/creator/review" && req.method === "POST") {
+      const body = await readBody(req);
+      const email = String(body.email || "").trim().toLowerCase();
+      const user = db.users.find((u) => u.email === email);
+      if (!user) return json(404, { message: "没有这个账号" });
+      if (body.approve === false) {
+        user.creatorStatus = "rejected";
+        user.creatorSince = null;
+      } else {
+        user.creatorStatus = "approved";
+        user.creatorSince = new Date().toISOString();
+      }
+      await saveDb();
+      return json(200, { ok: true, email, status: user.creatorStatus });
     }
   }
 

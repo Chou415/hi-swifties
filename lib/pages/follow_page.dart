@@ -8,6 +8,7 @@ import '../models/video_item.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../widgets/app_image.dart';
+import '../widgets/ui_kit.dart';
 import '../widgets/video_card.dart';
 import 'post_detail_page.dart';
 import 'video_feed_page.dart';
@@ -53,6 +54,12 @@ class _FollowPageState extends State<FollowPage>
       appBar: AppBar(
         title: const Text('关注'),
         actions: [
+          RefreshIconAction(
+            onRefresh: () async {
+              await follow.refresh();
+              if (mounted) setState(() {});
+            },
+          ),
           Stack(
             children: [
               IconButton(

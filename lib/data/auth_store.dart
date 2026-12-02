@@ -115,6 +115,32 @@ class AuthStore extends ChangeNotifier {
 
   TokenStore? _tokens;
 
+  /// 手动刷新当前用户（粉丝数、黄V状态会变，页面下拉/刷新按钮调它）
+  Future<void> refreshRemoteUser() async {
+    if (!ApiConfig.hasBackend || _token == null || _token!.isEmpty) return;
+    try {
+      _remoteUser = await _remote!.fetchCurrentUser();
+      await _persistRemoteUser(_remoteUser);
+      notifyListeners();
+    } on ApiException catch (e) {
+      _lastError = e.message;
+    } catch (_) {}
+  }
+
+  /// 申请黄V资深创作者
+  Future<String?> applyCreator() async {
+    if (!ApiConfig.hasBackend) return '当前是本地模式，接上服务器才能申请';
+    try {
+      await _remote!.applyCreator();
+      await refreshRemoteUser();
+      return null;
+    } on ApiException catch (e) {
+      return e.message;
+    } catch (_) {
+      return '网络不太稳，稍后再试';
+    }
+  }
+
   /// 注册：接入后端时由服务端校验邮箱唯一并做密码哈希。
   Future<bool> register({
     required String email,

@@ -11,6 +11,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../utils/video_url.dart';
 import '../widgets/app_image.dart';
+import '../widgets/ui_kit.dart';
 import '../widgets/video_card.dart';
 import 'compose_post_page.dart';
 import 'hot_rank_page.dart';
@@ -134,6 +135,12 @@ class _CommunityPageState extends State<CommunityPage> {
       appBar: AppBar(
         title: const Text('社区'),
         actions: [
+          RefreshIconAction(
+            onRefresh: () async {
+              await provider.posts.refresh();
+              if (mounted) setState(() {});
+            },
+          ),
           IconButton(
             tooltip: '热度榜',
             onPressed: () => Navigator.of(context).push(

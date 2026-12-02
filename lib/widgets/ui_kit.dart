@@ -365,3 +365,125 @@ class HandwrittenTitle extends StatelessWidget {
     );
   }
 }
+
+/// 刷新按钮：点击后图标转圈，等 onRefresh 完成才停，四个 tab 共用
+class RefreshGhostButton extends StatefulWidget {
+  final Future<void> Function() onRefresh;
+  final double size;
+
+  const RefreshGhostButton({
+    super.key,
+    required this.onRefresh,
+    this.size = 38,
+  });
+
+  @override
+  State<RefreshGhostButton> createState() => _RefreshGhostButtonState();
+}
+
+class _RefreshGhostButtonState extends State<RefreshGhostButton>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 850),
+  );
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  Future<void> _run() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    _c.repeat();
+    try {
+      await widget.onRefresh();
+    } catch (_) {}
+    if (!mounted) return;
+    _c.stop();
+    _c.value = 0;
+    setState(() => _busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: _run,
+      child: Container(
+        width: widget.size,
+        height: widget.size,
+        decoration: BoxDecoration(
+          color: Colors.white,
+          shape: BoxShape.circle,
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0x1AC76B72),
+              blurRadius: 10,
+              offset: const Offset(0, 3),
+            ),
+          ],
+        ),
+        child: Center(
+          child: RotationTransition(
+            turns: _c,
+            child: Icon(
+              Icons.refresh_rounded,
+              size: widget.size * 0.48,
+              color: _busy ? AppColors.primary : AppColors.textSecondary,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// AppBar 里的刷新按钮：忙碌时换成小转圈，社区/关注页用
+class RefreshIconAction extends StatefulWidget {
+  final Future<void> Function() onRefresh;
+  final String tooltip;
+
+  const RefreshIconAction({
+    super.key,
+    required this.onRefresh,
+    this.tooltip = '刷新',
+  });
+
+  @override
+  State<RefreshIconAction> createState() => _RefreshIconActionState();
+}
+
+class _RefreshIconActionState extends State<RefreshIconAction> {
+  bool _busy = false;
+
+  Future<void> _run() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await widget.onRefresh();
+    } catch (_) {}
+    if (!mounted) return;
+    setState(() => _busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      tooltip: widget.tooltip,
+      onPressed: _busy ? null : _run,
+      icon: _busy
+          ? const SizedBox(
+              width: 17,
+              height: 17,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: AppColors.primary,
+              ),
+            )
+          : const Icon(Icons.refresh_rounded),
+    );
+  }
+}

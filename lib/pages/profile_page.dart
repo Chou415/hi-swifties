@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import '../app_version.dart';
+import '../data/auth_api.dart';
+import '../data/auth_store.dart';
 import '../data/favorite_store.dart';
 import '../data/local_record_store.dart';
 import '../main.dart';
@@ -17,6 +19,7 @@ import 'badges_page.dart';
 import 'edit_profile_page.dart';
 import 'faq_page.dart';
 import 'favorites_page.dart';
+import 'guess_song_page.dart';
 import 'points_page.dart';
 import 'post_detail_page.dart';
 import 'release_admin_page.dart';
@@ -120,6 +123,13 @@ class _ProfilePageState extends State<ProfilePage> {
                     ),
                   ),
                   const Spacer(),
+                  RefreshGhostButton(
+                    onRefresh: () async {
+                      await auth.refreshRemoteUser();
+                      if (mounted) setState(() {});
+                    },
+                  ),
+                  const SizedBox(width: 9),
                   CircleGhostButton(
                     icon: Icons.search,
                     onTap: () => _open(const SearchPage()),
@@ -174,8 +184,13 @@ class _ProfilePageState extends State<ProfilePage> {
                               ),
                             ),
                             const SizedBox(width: 5),
-                            const Icon(Icons.verified,
-                                size: 15, color: Color(0xFF4C9AFF)),
+                            Icon(
+                              Icons.verified,
+                              size: 15,
+                              color: (remote?.creator ?? false)
+                                  ? const Color(0xFFF2B01E)
+                                  : const Color(0xFF4C9AFF),
+                            ),
                           ],
                         ),
                         const SizedBox(height: 3),
@@ -228,7 +243,8 @@ class _ProfilePageState extends State<ProfilePage> {
                     ),
                     _divider(),
                     _StatCell(
-                      value: '${provider.follow.followers.length}',
+                      value:
+                          '${remote?.followers ?? provider.follow.followers.length}',
                       label: '粉丝',
                       onTap: () {},
                     ),
@@ -241,6 +257,12 @@ class _ProfilePageState extends State<ProfilePage> {
                   ],
                 ),
               ),
+            ),
+            const SizedBox(height: 16),
+            // 黄V资深创作者
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: _CreatorCard(auth: auth, remote: remote),
             ),
             const SizedBox(height: 16),
             // 媒体格子
@@ -284,6 +306,12 @@ class _ProfilePageState extends State<ProfilePage> {
                 radius: 18,
                 child: Column(
                   children: [
+                    _Entry(
+                      icon: Icons.music_note_outlined,
+                      title: '听前奏猜歌',
+                      trailing: '10 首 · 敢来吗',
+                      onTap: () => _open(const GuessSongPage()),
+                    ),
                     _Entry(
                       icon: Icons.bolt_outlined,
                       title: '积分中心',
@@ -600,6 +628,139 @@ class _MediaTile extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// 黄V资深创作者卡片：粉丝满 200 可申请，站长审核
+class _CreatorCard extends StatefulWidget {
+  const _CreatorCard({required this.auth, required this.remote});
+
+  final AuthStore auth;
+  final AuthUser? remote;
+
+  @override
+  State<_CreatorCard> createState() => _CreatorCardState();
+}
+
+class _CreatorCardState extends State<_CreatorCard> {
+  bool _busy = false;
+
+  Future<void> _apply() async {
+    setState(() => _busy = true);
+    final err = await widget.auth.applyCreator();
+    if (!mounted) return;
+    setState(() => _busy = false);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(err ?? '申请已提交，等站长审核')),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final remote = widget.remote;
+    if (remote == null) return const SizedBox.shrink();
+
+    final approved = remote.creator;
+    final status = remote.creatorStatus ?? 'none';
+    final followers = remote.followers;
+    final enough = followers >= 200;
+
+    String title;
+    String desc;
+    Color tint;
+    IconData icon;
+    if (approved) {
+      title = '资深创作者';
+      desc = '已认证 · 感谢你为 Swifties 写下的内容';
+      tint = const Color(0xFFF2B01E);
+      icon = Icons.workspace_premium;
+    } else if (status == 'pending') {
+      title = '黄V申请审核中';
+      desc = '站长看到会尽快处理，耐心等一下';
+      tint = AppColors.accentPurple;
+      icon = Icons.hourglass_top_rounded;
+    } else if (status == 'rejected') {
+      title = '上次申请未通过';
+      desc = enough ? '条件已满足，可以再申请一次' : '继续积累内容，粉丝满 200 再来';
+      tint = AppColors.textHint;
+      icon = Icons.info_outline_rounded;
+    } else {
+      title = '黄V资深创作者';
+      desc = enough ? '条件已满足，点右边提交申请' : '粉丝满 200 可申请，你现在 $followers/200';
+      tint = AppColors.primary;
+      icon = Icons.workspace_premium_outlined;
+    }
+
+    return SoftCard(
+      padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+      radius: 18,
+      child: Row(
+        children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: tint.withValues(alpha: 0.12),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(icon, size: 20, color: tint),
+          ),
+          const SizedBox(width: 11),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                    ),
+                    if (approved) ...[
+                      const SizedBox(width: 4),
+                      const Icon(Icons.verified,
+                          size: 14, color: Color(0xFFF2B01E)),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  desc,
+                  style: const TextStyle(fontSize: 11.5, color: AppColors.textHint),
+                ),
+              ],
+            ),
+          ),
+          if (!approved && status != 'pending')
+            TextButton(
+              onPressed: (_busy || !enough) ? null : _apply,
+              style: TextButton.styleFrom(
+                backgroundColor:
+                    enough ? AppColors.primary : AppColors.primaryLight,
+                foregroundColor: enough ? Colors.white : AppColors.textHint,
+                padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                minimumSize: const Size(0, 32),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: Text(
+                _busy ? '提交中' : '申请',
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+              ),
+            ),
+        ],
       ),
     );
   }

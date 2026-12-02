@@ -66,6 +66,7 @@
   <div class="tab" data-tab="posts">帖子</div>
   <div class="tab" data-tab="comments">评论</div>
   <div class="tab" data-tab="invites">邀请码</div>
+  <div class="tab" data-tab="creators">黄V</div>
 </div>
 <div id="list"></div>
 <div class="toast" id="toast"></div>
@@ -142,6 +143,21 @@ function itemHtml(it) {
       <div class="m">${esc(it.authorName)} · ${esc((it.createdAt || '').slice(0, 16).replace('T', ' '))}</div>
       <div class="acts">
         <button class="danger" onclick="act('/admin/comment/delete',{id:'${esc(it.id)}'},'已删除')">删除</button>
+      </div>
+    </div>`;
+  }
+  if (TAB === 'creators') {
+    const st = it.status === 'approved' ? '已认证' : it.status === 'pending' ? '待审核' : '已驳回';
+    return `<div class="item">
+      <div class="t">${esc(it.nickname)} <span class="tag">${st}</span></div>
+      <div class="m">${esc(it.email)} · 粉丝 ${it.followers} · 申请 ${esc((it.appliedAt || '—').slice(0, 10))}</div>
+      <div class="acts">
+        ${it.status !== 'approved'
+          ? `<button class="ghost" onclick="act('/admin/creator/review',{email:'${esc(it.email)}',approve:true},'已通过黄V')">通过</button>`
+          : ''}
+        ${it.status !== 'rejected'
+          ? `<button class="danger" onclick="act('/admin/creator/review',{email:'${esc(it.email)}',approve:false},'已驳回')">驳回</button>`
+          : ''}
       </div>
     </div>`;
   }

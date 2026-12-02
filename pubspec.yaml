@@ -1,7 +1,7 @@
 name: hi_swifties
 description: Hi, Swifties —— Taylor Swift 粉丝站 Flutter App
 publish_to: 'none'
-version: 2.9.1+32
+version: 2.9.2+33
 
 environment:
   sdk: '>=3.0.0 <4.0.0'
@@ -19,6 +19,8 @@ dependencies:
   url_launcher: ^6.3.0
   # 视频内播：直链 mp4 / m3u8 在 App 内播放，外链仍走浏览器
   video_player: ^2.9.2
+  # 听前奏猜歌：内嵌 B 站播放器
+  webview_flutter: ^4.10.0
 
 dev_dependencies:
   flutter_test:

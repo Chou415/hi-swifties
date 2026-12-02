@@ -122,6 +122,12 @@ class AuthUser {
   final String nickname;
   final String? bio;
   final String? avatar;
+  /// 黄V资深创作者（站长审核通过）
+  final bool creator;
+  /// none / pending / approved / rejected
+  final String? creatorStatus;
+  /// 粉丝数（后端按关注关系算）
+  final int followers;
 
   const AuthUser({
     required this.userId,
@@ -129,6 +135,9 @@ class AuthUser {
     required this.nickname,
     this.bio,
     this.avatar,
+    this.creator = false,
+    this.creatorStatus,
+    this.followers = 0,
   });
 
   factory AuthUser.fromJson(Map<String, dynamic> json) => AuthUser(
@@ -137,6 +146,9 @@ class AuthUser {
         nickname: json['nickname'] as String,
         bio: json['bio'] as String?,
         avatar: json['avatar'] as String?,
+        creator: json['creator'] == true,
+        creatorStatus: json['creatorStatus']?.toString(),
+        followers: (json['followers'] as num?)?.toInt() ?? 0,
       );
 
   Map<String, dynamic> toJson() => {
@@ -145,8 +157,12 @@ class AuthUser {
         'nickname': nickname,
         if (bio != null) 'bio': bio,
         if (avatar != null) 'avatar': avatar,
+        'creator': creator,
+        if (creatorStatus != null) 'creatorStatus': creatorStatus,
+        'followers': followers,
       };
 }
+
 
 /// 本地 token 持久化。
 /// 登录成功后保存后端返回的 token；后续受保护接口在请求头带上它；
@@ -313,6 +329,32 @@ class AuthRemoteService {
       return AuthUser.fromJson(
         (data['user'] as Map?)?.cast<String, dynamic>() ?? data,
       );
+    });
+  }
+
+  /// 黄V创作者状态：粉丝数、门槛、当前状态
+  Future<Map<String, dynamic>> creatorStatus() {
+    return _guard(() async {
+      final res = await _client
+          .get(ApiConfig.url('/api/creator/me'), headers: _headers())
+          .timeout(_timeout);
+      if (res.statusCode < 200 || res.statusCode >= 300) _throwFor(res);
+      return _decode(res);
+    });
+  }
+
+  /// 申请黄V资深创作者（粉丝满 200 才能提交）
+  Future<Map<String, dynamic>> applyCreator() {
+    return _guard(() async {
+      final res = await _client
+          .post(
+            ApiConfig.url('/api/creator/apply'),
+            headers: _headers(),
+            body: '{}',
+          )
+          .timeout(_timeout);
+      if (res.statusCode < 200 || res.statusCode >= 300) _throwFor(res);
+      return _decode(res);
     });
   }
 }
