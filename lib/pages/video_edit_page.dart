@@ -9,6 +9,7 @@ import '../services/native_bridge.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../widgets/app_image.dart';
+import 'auth_page.dart';
 
 /// 投稿视频（编辑页）。
 ///
@@ -44,6 +45,7 @@ class _VideoEditPageState extends State<VideoEditPage> {
   bool _uploading = false;
   double _uploadProgress = 0;
   bool _busy = false;
+  bool _checkedLogin = false;
 
   String _ratio = '9:16';
   String _quality = '1080p';
@@ -71,6 +73,52 @@ class _VideoEditPageState extends State<VideoEditPage> {
       c.dispose();
     }
     super.dispose();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_checkedLogin) return;
+    _checkedLogin = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _ensureLogin());
+  }
+
+  /// 进页先确认有登录凭证：后端模式下没 token 就引导去登录，
+  /// 避免成员白选一段视频，上传时才被拦在「先登录再上传视频」。
+  Future<void> _ensureLogin() async {
+    if (!mounted) return;
+    final auth = ListenableProvider.of(context).auth;
+    if (!auth.usingBackend || (auth.token != null && auth.token!.isNotEmpty)) {
+      return;
+    }
+
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('先登录再发视频'),
+        content: const Text('登录后视频会存到你的账号里，换手机、重装 App 都不会丢。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('再看看'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('去登录'),
+          ),
+        ],
+      ),
+    );
+    if (go == true && mounted) {
+      await Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => const AuthPage()),
+      );
+    }
+    if (!mounted) return;
+    final still = ListenableProvider.of(context).auth;
+    if (still.usingBackend && (still.token == null || still.token!.isEmpty)) {
+      Navigator.of(context).pop();
+    }
   }
 
   Future<void> _pickCover() async {
@@ -167,6 +215,12 @@ class _VideoEditPageState extends State<VideoEditPage> {
   Future<void> _submit() async {
     if (_uploading) {
       _toast('视频还在传，进度条走完再点发布');
+      return;
+    }
+    final authCheck = ListenableProvider.of(context).auth;
+    if (authCheck.usingBackend &&
+        (authCheck.token == null || authCheck.token!.isEmpty)) {
+      _toast('请先登录再发视频');
       return;
     }
     // 选过视频但云端还没回地址：这时候发出去，别人打不开

@@ -1,7 +1,7 @@
 name: hi_swifties
 description: Hi, Swifties —— Taylor Swift 粉丝站 Flutter App
 publish_to: 'none'
-version: 2.9.4+35
+version: 2.9.5+36
 
 environment:
   sdk: '>=3.0.0 <4.0.0'
