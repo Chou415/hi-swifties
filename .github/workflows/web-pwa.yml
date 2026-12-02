@@ -39,7 +39,7 @@ jobs:
 
       - name: Build Web
         env:
-          API_BASE_URL: ${{ inputs.api_base_url || vars.API_BASE_URL_WEB || 'https://hi-swifties.43-134-216-151.sslip.io' }}
+          API_BASE_URL: ${{ inputs.api_base_url || 'https://hi-swifties.43-134-216-151.sslip.io' }}
         run: |
           flutter build web --release --base-href / \
             --dart-define=API_BASE_URL="$API_BASE_URL"

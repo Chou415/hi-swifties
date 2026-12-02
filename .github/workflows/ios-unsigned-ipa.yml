@@ -31,9 +31,10 @@ jobs:
         run: flutter pub get
 
       - name: Build iOS (no codesign)
-        # 后端地址优先级：手动触发输入 > 仓库变量 API_BASE_URL > 留空（纯本地离线包）
+        # 后端地址：手动触发输入优先，否则写死自托管 sslip 域名；
+        # 不再读仓库变量 API_BASE_URL（历史残留过旧 antideploy 地址）。
         env:
-          API_BASE_URL: ${{ inputs.api_base_url || vars.API_BASE_URL || '' }}
+          API_BASE_URL: ${{ inputs.api_base_url || 'https://hi-swifties.43-134-216-151.sslip.io' }}
         run: >-
           flutter build ios --release --no-codesign
           --dart-define=API_BASE_URL=$API_BASE_URL
