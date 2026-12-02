@@ -15,6 +15,7 @@ import '../widgets/update_sheet.dart';
 import 'auth_page.dart';
 import 'badges_page.dart';
 import 'edit_profile_page.dart';
+import 'faq_page.dart';
 import 'favorites_page.dart';
 import 'points_page.dart';
 import 'post_detail_page.dart';
@@ -330,6 +331,12 @@ class _ProfilePageState extends State<ProfilePage> {
                       trailing: 'v$kAppVersion',
                       onTap: _checkUpdate,
                       onLongPress: () => _open(const ReleaseAdminPage()),
+                    ),
+                    _Entry(
+                      icon: Icons.help_outline_rounded,
+                      title: '常见问题',
+                      trailing: '图文不显示、帖子丢了看这里',
+                      onTap: () => _open(const FaqPage()),
                     ),
                     _Entry(
                       icon: Icons.logout,
