@@ -67,7 +67,7 @@ jobs:
         # 留空则纯本地模式（账号与内容只存手机），启动不再等待探测。
         run: >-
           flutter build apk --release
-          --dart-define=API_BASE_URL=${{ vars.API_BASE_URL || 'https://hi-swifties-api.antideploy.app' }}
+          --dart-define=API_BASE_URL=${{ vars.API_BASE_URL || 'https://hi-swifties.43-134-216-151.sslip.io' }}
 
       # 站长版：内置可重复使用的主理人码，注册不消耗 61 个内测名额
       - name: Keep public APK
@@ -76,7 +76,7 @@ jobs:
       - name: Build APK (owner)
         run: >-
           flutter build apk --release
-          --dart-define=API_BASE_URL=${{ vars.API_BASE_URL || 'https://hi-swifties-api.antideploy.app' }}
+          --dart-define=API_BASE_URL=${{ vars.API_BASE_URL || 'https://hi-swifties.43-134-216-151.sslip.io' }}
           --dart-define=OWNER_CODE=A-OWNER-01
 
       - name: Collect APK
