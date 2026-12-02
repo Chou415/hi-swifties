@@ -354,12 +354,51 @@ class _ProfilePageState extends State<ProfilePage> {
                 ),
               ),
             ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(28, 20, 28, 30),
+              child: Column(
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.favorite, size: 12, color: AppColors.primarySoft),
+                      const SizedBox(width: 6),
+                      Text(
+                        '服务器资金支持',
+                        style: TextStyle(
+                          fontSize: 11,
+                          letterSpacing: 1.2,
+                          color: AppColors.textHint,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Icon(Icons.favorite, size: 12, color: AppColors.primarySoft),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'evermore · 小时钟同学',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '谢谢你们，让 Swifties 一直在线',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 11, color: AppColors.textHint),
+                  ),
+                ],
+              ),
+            ),
           ],
         ),
       ),
     );
   }
-
 
   /// 手动检查更新：有新版本弹下载弹窗，没有就给个「已是最新」的提示
   Future<void> _checkUpdate() async {

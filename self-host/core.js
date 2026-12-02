@@ -10,6 +10,47 @@ function envGet(name, fallback) {
 const INVITE_FREE = envGet("INVITE_FREE") === "1";
 const SURVEY_KEY = envGet("SURVEY_KEY", "swifties-survey-2026");
 
+// —— 防破坏：注册限流 + 敏感词（都可用环境变量调，默认宽松）——
+const REG_RATE_MAX = Number(envGet("REG_RATE_MAX", "8")) || 8;      // 同一 IP 每小时最多注册几次
+const REG_RATE_WINDOW = 60 * 60 * 1000;
+const BAN_WORDS = String(envGet("BAN_WORDS", ""))
+  .split(",")
+  .map((w) => w.trim())
+  .filter(Boolean);
+const regHits = new Map(); // ip -> [timestamp]
+
+function clientIp(req) {
+  const fwd = String(req.headers.get("x-forwarded-for") || "").split(",")[0].trim();
+  return fwd || String(req.headers.get("x-real-ip") || "") || "unknown";
+}
+
+function regRateLimited(ip) {
+  const now = Date.now();
+  const list = (regHits.get(ip) || []).filter((t) => now - t < REG_RATE_WINDOW);
+  regHits.set(ip, list);
+  if (list.length >= REG_RATE_MAX) return true;
+  list.push(now);
+  if (regHits.size > 5000) regHits.clear();
+  return false;
+}
+
+function hitBanWord(text) {
+  if (!BAN_WORDS.length) return null;
+  const s = String(text || "").toLowerCase();
+  return BAN_WORDS.find((w) => s.includes(w.toLowerCase())) || null;
+}
+
+function bannedBlock(user) {
+  if (user && user.banned) {
+    return json403({ code: "BANNED", message: "账号已被停用，如有疑问请联系站长" });
+  }
+  return null;
+}
+
+function json403(payload) {
+  return json(403, payload);
+}
+
 // 把 ISO 时间格式化成中文相对时间：刚刚 / 5 分钟前 / 3 小时前 / 昨天 21:30 / 11月30日 / 2025年11月30日
 function relTime(iso, now = Date.now()) {
   if (!iso) return "";
@@ -205,6 +246,9 @@ async function route(req) {
 
   // ——— 账号 ———
   if (route === "/auth/register" && req.method === "POST") {
+    if (regRateLimited(clientIp(req))) {
+      return json(429, { message: "这个网络短时间内注册太频繁，休息一会儿再试" });
+    }
     const body = await readBody(req);
     const email = String(body.email || "").trim().toLowerCase();
     const nickname = String(body.nickname || "").trim();
@@ -252,6 +296,9 @@ async function route(req) {
     if (!user || (await hashPassword(password, user.salt)) !== user.passwordHash) {
       return json(401, { message: "邮箱或密码不正确" });
     }
+    if (user.banned) {
+      return json(403, { code: "BANNED", message: "账号已被停用，如有疑问请联系站长" });
+    }
     if (!user.token) user.token = uid().replace(/-/g, "");
     await saveDb();
     return json(200, { token: user.token, user: publicUser(user) });
@@ -288,7 +335,7 @@ async function route(req) {
     const user = currentUser(req);
     if (!user) return json(401, { message: "登录已过期，先重新登录" });
     const nickname = String(body.nickname ?? "").trim();
-    if (nickname.isNotEmpty) user.nickname = nickname;
+    if (nickname.length) user.nickname = nickname;
     if (body.bio != null) user.bio = String(body.bio ?? "").trim();
     if (body.avatar != null) {
       const avatar = String(body.avatar ?? "").trim();
@@ -329,6 +376,8 @@ async function route(req) {
   if (route === "/api/stories" && req.method === "POST") {
     const user = currentUser(req);
     if (!user) return json(401, { code: "NEED_LOGIN", message: "请先登录再发故事" });
+    const blockedStory = bannedBlock(user);
+    if (blockedStory) return blockedStory;
 
     const body = await readBody(req);
     const media = String(body.mediaUrl || "").trim();
@@ -369,6 +418,8 @@ async function route(req) {
     // 必须登录：游客发的帖子图片只能存手机本地路径，换设备就整条裂掉。
     const user = currentUser(req);
     if (!user) return json(401, { code: "NEED_LOGIN", message: "请先登录再发帖" });
+    const blocked = bannedBlock(user);
+    if (blocked) return blocked;
 
     const body = await readBody(req);
     const author = authorOf(req);
@@ -390,6 +441,8 @@ async function route(req) {
     }
 
     if (!content) return json(400, { code: "EMPTY", message: "正文不能为空" });
+    const badWord = hitBanWord(content);
+    if (badWord) return json(400, { code: "BANNED_WORD", message: "内容里含有不适合发布的内容，请修改后再发" });
 
     const layout = body.layout === "wide" || body.layout === "tall" ? body.layout : "auto";
 
@@ -458,6 +511,12 @@ async function route(req) {
     }
     if (m && req.method === "POST") {
       const body = await readBody(req);
+      const commenter = currentUser(req);
+      const blockedComment = bannedBlock(commenter);
+      if (blockedComment) return blockedComment;
+      if (hitBanWord(body.content)) {
+        return json(400, { code: "BANNED_WORD", message: "内容里含有不适合发布的内容，请修改后再发" });
+      }
       const author = authorOf(req);
       const comment = {
         id: uid(),
@@ -520,6 +579,8 @@ async function route(req) {
   if (route === "/api/videos" && req.method === "POST") {
     const viewer = currentUser(req);
     if (!viewer) return json(401, { code: "NEED_LOGIN", message: "请先登录再发布视频" });
+    const blockedVideo = bannedBlock(viewer);
+    if (blockedVideo) return blockedVideo;
 
     const body = await readBody(req);
     const author = authorOf(req);
@@ -1016,6 +1077,122 @@ async function route(req) {
     });
     await saveDb();
     return json(200, { ok: true, code, total: db.invites.length });
+  }
+
+  // ——— 站长后台：账号与内容管理（x-survey-key 或 ?key= 鉴权）———
+  {
+    const adminKey = String(req.headers.get("x-survey-key") || url.searchParams.get("key") || "");
+    const isAdmin = adminKey === SURVEY_KEY;
+
+    if (route.startsWith("/admin/") && !isAdmin) {
+      return json(403, { message: "无权访问" });
+    }
+
+    if (route === "/admin/stats" && req.method === "GET") {
+      return json(200, {
+        ok: true,
+        users: db.users.length,
+        banned: db.users.filter((u) => u.banned).length,
+        posts: db.posts.length,
+        comments: db.comments.length,
+        videos: db.videos.length,
+        invites: db.invites.length,
+        invitesUsed: db.invites.filter((i) => i.usedBy).length,
+        inviteFree: INVITE_FREE,
+      });
+    }
+
+    if (route === "/admin/users" && req.method === "GET") {
+      const items = db.users.map((u) => ({
+        id: u.id,
+        email: u.email,
+        nickname: u.nickname,
+        createdAt: u.createdAt,
+        banned: !!u.banned,
+        bannedReason: u.bannedReason || null,
+        inviteCode: u.inviteCode || null,
+        posts: db.posts.filter((p) => p.authorId === u.id).length,
+      }));
+      return json(200, { items });
+    }
+
+    if (route === "/admin/user/ban" && req.method === "POST") {
+      const body = await readBody(req);
+      const email = String(body.email || "").trim().toLowerCase();
+      const user = db.users.find((u) => u.email === email);
+      if (!user) return json(404, { message: "没有这个账号" });
+      user.banned = true;
+      user.bannedReason = String(body.reason || "站长停用");
+      user.token = null; // 立即踢下线
+      await saveDb();
+      return json(200, { ok: true, email, banned: true });
+    }
+
+    if (route === "/admin/user/unban" && req.method === "POST") {
+      const body = await readBody(req);
+      const email = String(body.email || "").trim().toLowerCase();
+      const user = db.users.find((u) => u.email === email);
+      if (!user) return json(404, { message: "没有这个账号" });
+      user.banned = false;
+      user.bannedReason = null;
+      await saveDb();
+      return json(200, { ok: true, email, banned: false });
+    }
+
+    // 彻底删除账号：连带清掉他发的帖子、评论、点赞记录
+    if (route === "/admin/user/delete" && req.method === "POST") {
+      const body = await readBody(req);
+      const email = String(body.email || "").trim().toLowerCase();
+      const i = db.users.findIndex((u) => u.email === email);
+      if (i < 0) return json(404, { message: "没有这个账号" });
+      const [gone] = db.users.splice(i, 1);
+      db.posts = db.posts.filter((p) => p.authorId !== gone.id);
+      db.comments = (db.comments || []).filter((c) => c.authorId !== gone.id);
+      db.videos = (db.videos || []).filter((v) => v.authorId !== gone.id);
+      await saveDb();
+      return json(200, { ok: true, email, deleted: true });
+    }
+
+    if (route === "/admin/comments" && req.method === "GET") {
+      const limit = Math.min(Number(url.searchParams.get("limit") || 100), 500);
+      return json(200, {
+        items: db.comments.slice(0, limit).map((c) => ({
+          id: c.id, postId: c.postId, authorName: c.authorName,
+          authorId: c.authorId, content: c.content, createdAt: c.createdAt,
+        })),
+      });
+    }
+
+    if (route === "/admin/comment/delete" && req.method === "POST") {
+      const body = await readBody(req);
+      const id = String(body.id || "");
+      const idx = (db.comments || []).findIndex((c) => c.id === id);
+      if (idx < 0) return json(404, { message: "评论不存在" });
+      const [gone] = db.comments.splice(idx, 1);
+      const post = db.posts.find((p) => p.id === gone.postId);
+      if (post) post.comments = Math.max(0, (post.comments || 0) - 1);
+      await saveDb();
+      return json(200, { ok: true, id });
+    }
+
+    if (route === "/admin/posts" && req.method === "GET") {
+      const limit = Math.min(Number(url.searchParams.get("limit") || 100), 500);
+      return json(200, {
+        items: db.posts.slice(0, limit).map((p) => ({
+          id: p.id, authorId: p.authorId, authorName: p.authorName,
+          content: p.content, images: p.images, createdAt: p.createdAt,
+        })),
+      });
+    }
+
+    if (route === "/admin/invites" && req.method === "GET") {
+      return json(200, {
+        items: db.invites.map((i) => ({
+          code: i.code, group: i.group, reusable: !!i.reusable,
+          usedBy: i.usedBy || null, usedAt: i.usedAt || null,
+        })),
+      });
+    }
   }
 
   if (route === "/admin/import" && req.method === "POST") {
