@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 
 import '../app_version.dart';
 import '../data/auth_api.dart';
@@ -299,95 +300,92 @@ class _ProfilePageState extends State<ProfilePage> {
               ),
               const SizedBox(height: 18),
             ],
-            // 功能入口
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: SoftCard(
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                radius: 18,
-                child: Column(
-                  children: [
-                    _Entry(
-                      icon: Icons.music_note_outlined,
-                      title: '听前奏猜歌',
-                      trailing: '10 首 · 敢来吗',
-                      onTap: () => _open(const GuessSongPage()),
-                    ),
-                    _Entry(
-                      icon: Icons.bolt_outlined,
-                      title: '积分中心',
-                      trailing: '${user.points} 分 · Lv.${user.level}',
-                      onTap: () => _open(const PointsPage()),
-                    ),
-                    _Entry(
-                      icon: Icons.emoji_events_outlined,
-                      title: '成就徽章墙',
-                      onTap: () => _open(const BadgesPage()),
-                    ),
-                    _Entry(
-                      icon: Icons.bar_chart,
-                      title: '流量数据',
-                      trailing: '${user.totalViews} 次浏览',
-                      onTap: () => _open(const StatsPage()),
-                    ),
-                    _Entry(
-                      icon: Icons.folder_outlined,
-                      title: '稿件管理',
-                      trailing: '草稿 · 已发布',
-                      onTap: () => _open(const ManageManuscriptsPage()),
-                    ),
-                    _Entry(
-                      icon: Icons.bookmark_outline,
-                      title: '我的收藏',
-                      trailing: '${favorites.length}',
-                      onTap: () => _open(const FavoritesPage()),
-                    ),
-                    _Entry(
-                      icon: Icons.history,
-                      title: '浏览历史',
-                      trailing: '${records.historyRecords.length}',
-                      onTap: () => _open(const HistoryPage()),
-                    ),
-                    _Entry(
-                      icon: Icons.headphones_outlined,
-                      title: '听歌记录',
-                      trailing: '${records.listenRecords.length}',
-                      onTap: () => _open(const ListenRecordsPage()),
-                    ),
-                    _Entry(
-                      icon: Icons.card_giftcard_outlined,
-                      title: '心愿单周边',
-                      trailing: '${records.wishlist.length}',
-                      onTap: () => _open(const WishlistPage()),
-                    ),
-                    _Entry(
-                      icon: Icons.system_update_alt_rounded,
-                      title: '检查更新',
-                      trailing: 'v$kAppVersion',
-                      onTap: _checkUpdate,
-                      onLongPress: () => _open(const ReleaseAdminPage()),
-                    ),
-                    _Entry(
-                      icon: Icons.help_outline_rounded,
-                      title: '常见问题',
-                      trailing: '图文不显示、帖子丢了看这里',
-                      onTap: () => _open(const FaqPage()),
-                    ),
-                    _Entry(
-                      icon: Icons.logout,
-                      title: '退出登录',
-                      danger: true,
-                      onTap: () async {
-                        await auth.logout();
-                        if (!context.mounted) return;
-                        Navigator.of(context).pushReplacement(
-                          MaterialPageRoute(builder: (_) => const AuthPage()),
-                        );
-                      },
-                    ),
-                  ],
+            // 功能入口 · 按用途分组，别一屏堆一长条
+            _EntryGroup(
+              title: '创作',
+              children: [
+                _Entry(
+                  icon: Icons.folder_outlined,
+                  title: '稿件管理',
+                  trailing: '草稿 · 已发布',
+                  onTap: () => _open(const ManageManuscriptsPage()),
                 ),
-              ),
+                _Entry(
+                  icon: Icons.bar_chart,
+                  title: '流量数据',
+                  trailing: '${user.totalViews} 次浏览',
+                  onTap: () => _open(const StatsPage()),
+                ),
+              ],
+            ),
+            _EntryGroup(
+              title: '我的内容',
+              children: [
+                _Entry(
+                  icon: Icons.bookmark_outline,
+                  title: '我的收藏',
+                  trailing: '${favorites.length}',
+                  onTap: () => _open(const FavoritesPage()),
+                ),
+                _Entry(
+                  icon: Icons.history,
+                  title: '浏览历史',
+                  trailing: '${records.historyRecords.length}',
+                  onTap: () => _open(const HistoryPage()),
+                ),
+              ],
+            ),
+            _EntryGroup(
+              title: '成长',
+              children: [
+                _Entry(
+                  icon: Icons.bolt_outlined,
+                  title: '积分中心',
+                  trailing: '${user.points} 分 · Lv.${user.level}',
+                  onTap: () => _open(const PointsPage()),
+                ),
+                _Entry(
+                  icon: Icons.emoji_events_outlined,
+                  title: '成就徽章墙',
+                  onTap: () => _open(const BadgesPage()),
+                ),
+                _Entry(
+                  icon: Icons.music_note_outlined,
+                  title: '听前奏猜歌',
+                  trailing: '10 首 · 敢来吗',
+                  onTap: () => _open(const GuessSongPage()),
+                ),
+              ],
+            ),
+            _EntryGroup(
+              title: '设置与帮助',
+              children: [
+                _Entry(
+                  icon: Icons.system_update_alt_rounded,
+                  title: '检查更新',
+                  trailing: 'v$kAppVersion',
+                  onTap: _checkUpdate,
+                  onLongPress: () => _open(const ReleaseAdminPage()),
+                ),
+                _Entry(
+                  icon: Icons.help_outline_rounded,
+                  title: '常见问题',
+                  trailing: '图文不显示、帖子丢了看这里',
+                  onTap: () => _open(const FaqPage()),
+                ),
+                _Entry(
+                  icon: Icons.logout,
+                  title: '退出登录',
+                  danger: true,
+                  onTap: () async {
+                    await auth.logout();
+                    if (!context.mounted) return;
+                    Navigator.of(context).pushReplacement(
+                      MaterialPageRoute(builder: (_) => const AuthPage()),
+                    );
+                  },
+                ),
+              ],
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(28, 20, 28, 30),
@@ -448,21 +446,75 @@ class _ProfilePageState extends State<ProfilePage> {
     messenger.showSnackBar(
       const SnackBar(content: Text('正在检查更新…'), duration: Duration(seconds: 1)),
     );
-    final rel = await service.check();
+    final res = await service.checkDetailed();
     if (!mounted) return;
+    final rel = res.release;
     if (rel == null) {
       messenger.showSnackBar(
-        const SnackBar(content: Text('连不上更新服务器，过会儿再试')),
+        SnackBar(content: Text('连不上更新服务器：${res.summary}')),
       );
+      _showUpdateDiagnosis(res);
       return;
+    }
+    if (res.healedBase.isNotEmpty) {
+      messenger.showSnackBar(
+        SnackBar(content: Text('旧地址 ${res.healedBase} 已失效，已自动切回默认服务器')),
+      );
     }
     if (!service.isNewer(rel)) {
       messenger.showSnackBar(
-        SnackBar(content: Text('已经是最新版 v$kAppVersion')),
+        SnackBar(content: Text('已经是最新版 v$kAppVersion（build $kAppBuild）')),
       );
       return;
     }
     await UpdateSheet.show(context, rel, manual: true);
+  }
+
+  /// 检查更新失败时，把原因、地址、耗时摊开，方便一眼定位或截图反馈
+  void _showUpdateDiagnosis(UpdateCheck res) {
+    final lines = <String>[
+      '原因：${res.summary}',
+      '详情：${res.detail}',
+      '请求地址：${res.base.isEmpty ? '（空）' : res.base}',
+      '耗时：${res.millis} ms',
+      '当前安装：v$kAppVersion（build $kAppBuild）',
+      if (ApiConfig.hasRuntimeOverride) '注意：本机填过地址 ${ApiConfig.runtimeBase}，会盖掉默认地址',
+    ];
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('检查更新失败'),
+        content: SingleChildScrollView(
+          child: Text(lines.join('\n'), style: const TextStyle(fontSize: 13, height: 1.6)),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: lines.join('\n')));
+              if (ctx.mounted) Navigator.of(ctx).pop();
+            },
+            child: const Text('复制'),
+          ),
+          if (ApiConfig.hasRuntimeOverride)
+            TextButton(
+              onPressed: () async {
+                await ApiConfig.saveRuntimeBase('');
+                if (ctx.mounted) Navigator.of(ctx).pop();
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('已清掉本机地址，恢复默认服务器，请再试一次')),
+                  );
+                }
+              },
+              child: const Text('恢复默认地址'),
+            ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('知道了'),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _divider() => Container(
@@ -767,6 +819,57 @@ class _CreatorCardState extends State<_CreatorCard> {
                 style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
               ),
             ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 一组功能入口：小标题 + 一张卡片，条目之间用细线分隔
+class _EntryGroup extends StatelessWidget {
+  final String title;
+  final List<Widget> children;
+
+  const _EntryGroup({required this.title, required this.children});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(left: 6, bottom: 7),
+            child: Text(
+              title,
+              style: const TextStyle(
+                fontSize: 12,
+                letterSpacing: 1.6,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textHint,
+              ),
+            ),
+          ),
+          SoftCard(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            radius: 18,
+            child: Column(
+              children: [
+                for (var i = 0; i < children.length; i++) ...[
+                  if (i > 0)
+                    const Divider(
+                      height: 1,
+                      thickness: 0.6,
+                      indent: 54,
+                      endIndent: 18,
+                      color: AppColors.divider,
+                    ),
+                  children[i],
+                ],
+              ],
+            ),
+          ),
         ],
       ),
     );

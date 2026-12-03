@@ -58,6 +58,18 @@ class ApiConfig {
     return '';
   }
 
+  /// App 内手动填过的地址（没有则为空），用于诊断提示
+  static String get runtimeBase => _runtimeBase.trim();
+
+  /// 编译期注入的默认地址，用于诊断提示与自动回退
+  static String get envBase => _envBase.trim();
+
+  /// 是否存在一个"会盖掉默认地址"的手填地址
+  static bool get hasRuntimeOverride {
+    final r = runtimeBase;
+    return r.isNotEmpty && r != envBase;
+  }
+
   /// 注册接口：POST，请求体 { email, nickname, password }
   static const String registerPath = '/auth/register';
 
