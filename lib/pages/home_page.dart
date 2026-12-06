@@ -389,10 +389,10 @@ class _FeedPostCard extends StatelessWidget {
                             post.authorName,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 14.5,
                                 fontWeight: FontWeight.w600,
-                                color: AppColors.textPrimary,
+                                color: Theme.of(context).colorScheme.onSurface,
                               ),
                             ),
                           ),
@@ -439,10 +439,10 @@ class _FeedPostCard extends StatelessWidget {
             ),
             child: Text(
               post.content,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 14,
                 height: 1.55,
-                color: AppColors.textPrimary,
+                color: Theme.of(context).colorScheme.onSurface,
               ),
             ),
           ),
@@ -466,7 +466,7 @@ class _FeedPostCard extends StatelessWidget {
             children: [
               _ActButton(
                 icon: liked ? Icons.favorite : Icons.favorite_border,
-                color: liked ? const Color(0xFFF2635F) : AppColors.textSecondary,
+                color: liked ? const Color(0xFFF2635F) : Theme.of(context).colorScheme.onSurfaceVariant,
                 label: '${provider.posts.likesOf(post)} 赞',
                 onTap: () async {
                   await provider.posts.toggleLike(post.id);
@@ -489,7 +489,7 @@ class _FeedPostCard extends StatelessWidget {
               _ActButton(
                 icon: bookmarked ? Icons.bookmark : Icons.bookmark_border,
                 label: '',
-                color: bookmarked ? AppColors.accentPurple : AppColors.textSecondary,
+                color: bookmarked ? AppColors.accentPurple : Theme.of(context).colorScheme.onSurfaceVariant,
                 onTap: () async {
                   await provider.posts.toggleBookmark(post.id);
                   final err = provider.posts.takeActionError();
@@ -612,10 +612,10 @@ class _FeedVideoCard extends StatelessWidget {
                   video.authorName,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
-                    color: AppColors.textPrimary,
+                    color: Theme.of(context).colorScheme.onSurface,
                   ),
                 ),
               ),
@@ -728,13 +728,13 @@ class _ActButton extends StatelessWidget {
   final IconData icon;
   final String label;
   final VoidCallback? onTap;
-  final Color color;
+  final Color? color;
 
   const _ActButton({
     required this.icon,
     required this.label,
     this.onTap,
-    this.color = AppColors.textSecondary,
+    this.color,
   });
 
   @override
@@ -745,12 +745,13 @@ class _ActButton extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 18, color: color),
+          Icon(icon, size: 18,
+              color: color ?? Theme.of(context).colorScheme.onSurfaceVariant),
           if (label.isNotEmpty) ...[
             const SizedBox(width: 5),
             Text(
               label,
-              style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+              style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
             ),
           ],
         ],

@@ -393,7 +393,7 @@ class _ProfilePageState extends State<ProfilePage> {
                                           ? FontWeight.w700
                                           : FontWeight.w500,
                                       color: _contentTab == i
-                                          ? AppColors.textPrimary
+                                          ? Theme.of(context).colorScheme.onSurface
                                           : AppColors.textHint,
                                     ),
                                   ),
@@ -634,7 +634,7 @@ class _ProfilePageState extends State<ProfilePage> {
                   size: 18, color: AppColors.primary),
             ),
             const SizedBox(width: 10),
-            const Expanded(
+            Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -643,7 +643,7 @@ class _ProfilePageState extends State<ProfilePage> {
                     style: TextStyle(
                       fontSize: 13.5,
                       fontWeight: FontWeight.w600,
-                      color: AppColors.textPrimary,
+                      color: Theme.of(context).colorScheme.onSurface,
                     ),
                   ),
                   SizedBox(height: 3),
@@ -931,7 +931,7 @@ class _InfoLine extends StatelessWidget {
             text,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
+            style: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.onSurfaceVariant),
           ),
         ),
       ],
@@ -960,10 +960,10 @@ class _StatCell extends StatelessWidget {
           children: [
             Text(
               value,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w700,
-                color: AppColors.textPrimary,
+                color: Theme.of(context).colorScheme.onSurface,
               ),
             ),
             const SizedBox(height: 3),
@@ -1116,10 +1116,10 @@ class _CreatorCardState extends State<_CreatorCard> {
                         title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 13.5,
                           fontWeight: FontWeight.w700,
-                          color: AppColors.textPrimary,
+                          color: Theme.of(context).colorScheme.onSurface,
                         ),
                       ),
                     ),
@@ -1233,7 +1233,7 @@ class _Entry extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = danger ? const Color(0xFFD9534F) : AppColors.textSecondary;
+    final color = danger ? const Color(0xFFD9534F) : Theme.of(context).colorScheme.onSurfaceVariant;
     return InkWell(
       onTap: onTap,
       onLongPress: onLongPress,
@@ -1327,16 +1327,16 @@ class _ToolCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(icon, size: 19, color: AppColors.textSecondary),
+              Icon(icon, size: 19, color: Theme.of(context).colorScheme.onSurfaceVariant),
               const SizedBox(height: 8),
               Text(
                 title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w600,
-                  color: AppColors.textPrimary,
+                  color: Theme.of(context).colorScheme.onSurface,
                 ),
               ),
               const SizedBox(height: 2),

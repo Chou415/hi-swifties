@@ -38,7 +38,7 @@ class CircleGhostButton extends StatelessWidget {
         ),
         child: Center(
           child: child ??
-              Icon(icon, size: size * 0.46, color: AppColors.textSecondary),
+              Icon(icon, size: size * 0.46, color: Theme.of(context).colorScheme.onSurfaceVariant),
         ),
       ),
     );
@@ -130,7 +130,7 @@ class SegmentedPill extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 13.5,
                       fontWeight: active ? FontWeight.w600 : FontWeight.w500,
-                      color: active ? Colors.white : AppColors.textSecondary,
+                      color: active ? Colors.white : Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                   ),
                 ),
@@ -298,9 +298,9 @@ class StoryBubble extends StatelessWidget {
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 11.5,
-                color: AppColors.textSecondary,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             ),
           ],
@@ -432,7 +432,7 @@ class _RefreshGhostButtonState extends State<RefreshGhostButton>
             child: Icon(
               Icons.refresh_rounded,
               size: widget.size * 0.48,
-              color: _busy ? AppColors.primary : AppColors.textSecondary,
+              color: _busy ? AppColors.primary : Theme.of(context).colorScheme.onSurfaceVariant,
             ),
           ),
         ),

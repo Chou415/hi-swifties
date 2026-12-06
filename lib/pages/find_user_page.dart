@@ -202,11 +202,11 @@ class _FindUserPageState extends State<FindUserPage> {
                   !_loggedIn
                       ? '登录后生成'
                       : (_mySid.isEmpty ? '获取中…' : _mySid),
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 22,
                     fontWeight: FontWeight.w700,
                     letterSpacing: 2,
-                    color: AppColors.textPrimary,
+                    color: Theme.of(context).colorScheme.onSurface,
                   ),
                 ),
                 const SizedBox(height: 3),
@@ -239,8 +239,8 @@ class _FindUserPageState extends State<FindUserPage> {
                         ),
                       );
                     },
-              icon: const Icon(Icons.copy_rounded,
-                  size: 18, color: AppColors.textSecondary),
+              icon: Icon(Icons.copy_rounded,
+                  size: 18, color: Theme.of(context).colorScheme.onSurfaceVariant),
             ),
         ],
       ),
@@ -267,7 +267,7 @@ class _FindUserPageState extends State<FindUserPage> {
               onSubmitted: _search,
               textInputAction: TextInputAction.search,
               keyboardType: TextInputType.text,
-              style: const TextStyle(fontSize: 14.5, color: AppColors.textPrimary),
+              style: TextStyle(fontSize: 14.5, color: Theme.of(context).colorScheme.onSurface),
               decoration: const InputDecoration(
                 isDense: true,
                 contentPadding: EdgeInsets.symmetric(vertical: 13),
@@ -325,10 +325,10 @@ class _FindUserPageState extends State<FindUserPage> {
                         u.nickname,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 14.5,
                           fontWeight: FontWeight.w600,
-                          color: AppColors.textPrimary,
+                          color: Theme.of(context).colorScheme.onSurface,
                         ),
                       ),
                     ),
@@ -390,10 +390,10 @@ class _FindUserPageState extends State<FindUserPage> {
           const SizedBox(height: 12),
           Text(
             title,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 15,
               fontWeight: FontWeight.w600,
-              color: AppColors.textPrimary,
+              color: Theme.of(context).colorScheme.onSurface,
             ),
           ),
           const SizedBox(height: 6),

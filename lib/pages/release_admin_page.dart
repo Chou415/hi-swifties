@@ -255,7 +255,7 @@ class _ReleaseAdminPageState extends State<ReleaseAdminPage> {
                                 SwitchListTile.adaptive(
                                   contentPadding: EdgeInsets.zero,
                                   title: Text(_force ? '必须更新' : '可稍后再更',
-                                      style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary)),
+                                      style: TextStyle(fontSize: 12.5, color: Theme.of(context).colorScheme.onSurfaceVariant)),
                                   value: _force,
                                   onChanged: (v) => setState(() => _force = v),
                                 ),
@@ -315,7 +315,7 @@ class _Label extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 6),
       child: Text(
         text,
-        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
+        style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Theme.of(context).colorScheme.onSurfaceVariant),
       ),
     );
   }
@@ -346,7 +346,7 @@ class _Field extends StatelessWidget {
       keyboardType: keyboard ?? (multiLine ? TextInputType.multiline : TextInputType.text),
       minLines: multiLine ? maxLines : 1,
       maxLines: multiLine ? maxLines : 1,
-      style: const TextStyle(fontSize: 13.5, color: AppColors.textPrimary),
+      style: TextStyle(fontSize: 13.5, color: Theme.of(context).colorScheme.onSurface),
       decoration: InputDecoration(
         hintText: hint,
         hintStyle: const TextStyle(fontSize: 12.5, color: AppColors.textHint),

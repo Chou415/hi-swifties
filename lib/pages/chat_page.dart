@@ -131,10 +131,10 @@ class _ChatPageState extends State<ChatPage> {
                 widget.peerName,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w600,
-                  color: AppColors.textPrimary,
+                  color: Theme.of(context).colorScheme.onSurface,
                 ),
               ),
             ),
@@ -169,10 +169,10 @@ class _ChatPageState extends State<ChatPage> {
                             const SizedBox(height: 12),
                             Text(
                               '和 ${widget.peerName} 打个招呼吧',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.w600,
-                                color: AppColors.textPrimary,
+                                color: Theme.of(context).colorScheme.onSurface,
                               ),
                             ),
                             const SizedBox(height: 6),
@@ -240,8 +240,8 @@ class _ChatPageState extends State<ChatPage> {
                     maxLines: null,
                     textInputAction: TextInputAction.send,
                     onSubmitted: (_) => _send(),
-                    style: const TextStyle(
-                        fontSize: 14.5, color: AppColors.textPrimary),
+                    style: TextStyle(
+                        fontSize: 14.5, color: Theme.of(context).colorScheme.onSurface),
                     decoration: const InputDecoration(
                       isDense: true,
                       border: InputBorder.none,
@@ -283,12 +283,12 @@ class _ChatPageState extends State<ChatPage> {
             const Icon(Icons.lock_outline_rounded,
                 size: 40, color: AppColors.primarySoft),
             const SizedBox(height: 12),
-            const Text(
+            Text(
               '登录后才能私信',
               style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.w600,
-                color: AppColors.textPrimary,
+                color: Theme.of(context).colorScheme.onSurface,
               ),
             ),
             const SizedBox(height: 6),
@@ -354,7 +354,7 @@ class _Bubble extends StatelessWidget {
         style: TextStyle(
           fontSize: 14.5,
           height: 1.4,
-          color: mine ? Colors.white : AppColors.textPrimary,
+          color: mine ? Colors.white : Theme.of(context).colorScheme.onSurface,
         ),
       ),
     );

@@ -225,7 +225,7 @@ class _GuessSongPageState extends State<GuessSongPage> {
         title: const Text('听前奏猜歌'),
         backgroundColor: AppColors.pageBg,
         elevation: 0,
-        foregroundColor: AppColors.textPrimary,
+        foregroundColor: Theme.of(context).colorScheme.onSurface,
       ),
       body: SafeArea(
         child: _finished ? _resultView() : _quizView(),
@@ -244,10 +244,10 @@ class _GuessSongPageState extends State<GuessSongPage> {
           children: [
             Text(
               '第 ${_index + 1} / $_rounds 题',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
-                color: AppColors.textSecondary,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             ),
             const Spacer(),
@@ -394,12 +394,12 @@ class _GuessSongPageState extends State<GuessSongPage> {
           ),
         ),
         const SizedBox(height: 16),
-        const Text(
+        Text(
           '这是哪一首？',
           style: TextStyle(
             fontSize: 13.5,
             fontWeight: FontWeight.w600,
-            color: AppColors.textPrimary,
+            color: Theme.of(context).colorScheme.onSurface,
           ),
         ),
         const SizedBox(height: 10),
@@ -448,7 +448,7 @@ class _GuessSongPageState extends State<GuessSongPage> {
 
     Color border = AppColors.divider;
     Color bg = Colors.white;
-    Color fg = AppColors.textPrimary;
+    Color fg = Theme.of(context).colorScheme.onSurface;
     IconData? mark;
     if (answered && isCorrect) {
       border = AppColors.primary;
@@ -506,10 +506,10 @@ class _GuessSongPageState extends State<GuessSongPage> {
             const SizedBox(height: 14),
             Text(
               '$_score 分',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 40,
                 fontWeight: FontWeight.w800,
-                color: AppColors.textPrimary,
+                color: Theme.of(context).colorScheme.onSurface,
               ),
             ),
             const SizedBox(height: 4),
@@ -525,7 +525,7 @@ class _GuessSongPageState extends State<GuessSongPage> {
             const SizedBox(height: 10),
             Text(
               '历史最高 $_best 分',
-              style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+              style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
             ),
             const SizedBox(height: 24),
             SizedBox(
