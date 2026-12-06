@@ -59,11 +59,24 @@ const GZIP_TYPES = new Set([
   "application/wasm",
   "image/svg+xml",
   "text/plain; charset=utf-8",
+  "font/ttf",
+  "font/otf",
+  "font/woff",
+  "font/woff2",
 ]);
 
-// 压缩结果缓存，避免每次请求都压 3MB 的 main.dart.js
+// 压缩结果缓存，避免每次请求都压 7MB 的 canvaskit.wasm
 const gzipCache = new Map();
 const GZIP_CACHE_MAX = 24;
+
+// 选哪个压缩：iOS Safari 支持 br，体积比 gzip 小 20%~25%
+function pickEncoding(ae, type, size) {
+  const v = String(ae || "");
+  if (!GZIP_TYPES.has(type) || size <= 1024) return "";
+  if (/\bbr\b/.test(v)) return "br";
+  if (/\bgzip\b/.test(v)) return "gz";
+  return "";
+}
 
 function isApiPath(pathname) {
   // /admin 与 /admin/ 是审核台页面本体，交给静态目录发 index.html；
@@ -78,8 +91,20 @@ function contentType(file) {
 
 function cacheControl(file) {
   const base = path.basename(file);
-  if (base === "index.html" || base === "flutter_bootstrap.js" || base === "version.json" || base === "flutter_service_worker.js") {
+  const p = file.replace(/\\/g, "/");
+  if (
+    base === "index.html" ||
+    base === "flutter_bootstrap.js" ||
+    base === "version.json" ||
+    base === "flutter_service_worker.js" ||
+    base === "sw.js" ||
+    base === "main.dart.js"
+  ) {
     return "no-cache, must-revalidate";
+  }
+  // 引擎与字体：同一版本内不再重下，iOS Safari 才不会每次开门就重拉 7MB
+  if (p.includes("/canvaskit/") || p.includes("/fonts/")) {
+    return "public, max-age=2592000";
   }
   return "public, max-age=86400, must-revalidate";
 }
@@ -103,10 +128,10 @@ function sendFile(req, res, file, statusCode = 200) {
     return;
   }
 
-  const wantsGzip = /\bgzip\b/.test(String(req.headers["accept-encoding"] || "")) && GZIP_TYPES.has(type) && stat.size > 1024;
+  const enc = pickEncoding(req.headers["accept-encoding"], type, stat.size);
   const isHead = (req.method || "GET") === "HEAD";
 
-  if (!wantsGzip) {
+  if (!enc) {
     headers["Accept-Ranges"] = "bytes";
     // 支持断点续传：微信/浏览器下大文件断流后能接着下，而不是从头再来
     const range = String(req.headers["range"] || "");
@@ -138,14 +163,23 @@ function sendFile(req, res, file, statusCode = 200) {
     return;
   }
 
-  const key = `${file}:${stat.size}:${Math.floor(stat.mtimeMs)}`;
+  const key = `${enc}:${file}:${stat.size}:${Math.floor(stat.mtimeMs)}`;
   let buf = gzipCache.get(key);
   if (!buf) {
-    buf = zlib.gzipSync(fs.readFileSync(file), { level: 6 });
+    const raw = fs.readFileSync(file);
+    buf =
+      enc === "br"
+        ? zlib.brotliCompressSync(raw, {
+            params: {
+              [zlib.constants.BROTLI_PARAM_QUALITY]: 5,
+              [zlib.constants.BROTLI_PARAM_SIZE_HINT]: raw.length,
+            },
+          })
+        : zlib.gzipSync(raw, { level: 6 });
     if (gzipCache.size >= GZIP_CACHE_MAX) gzipCache.delete(gzipCache.keys().next().value);
     gzipCache.set(key, buf);
   }
-  headers["Content-Encoding"] = "gzip";
+  headers["Content-Encoding"] = enc === "br" ? "br" : "gzip";
   headers["Vary"] = "Accept-Encoding";
   headers["Content-Length"] = buf.length;
   res.writeHead(statusCode, headers);

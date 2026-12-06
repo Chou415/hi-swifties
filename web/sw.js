@@ -5,28 +5,15 @@
 // 这里自己管缓存：引擎/字体走 cache-first，入口 JS 走 network-first（保证能更新）。
 // 每次发版把 VERSION 改掉，旧缓存会在 activate 时清掉。
 
-const VERSION = '2.9.13-web1';
+const VERSION = '2.9.13-web2';
+// 这两类第一次取到就落盘，之后 cache-first
+const ENGINE = ['canvaskit/', 'fonts/'];
 const CACHE = 'hi-swifties-' + VERSION;
-const ENGINE = [
-  'canvaskit/canvaskit.js',
-  'canvaskit/canvaskit.wasm',
-  'assets/FontManifest.json',
-];
 const NETWORK_FIRST = ['main.dart.js', 'index.html', 'version.json', 'manifest.json'];
 
-self.addEventListener('install', (event) => {
+// 安装阶段只接管，不预下载：首次打开本来就要取 wasm，预下载等于把 2.7MB 传两遍。
+self.addEventListener('install', () => {
   self.skipWaiting();
-  event.waitUntil(
-    caches.open(CACHE).then((cache) =>
-      Promise.all(
-        ENGINE.map((u) =>
-          fetch(u, { cache: 'reload' })
-            .then((r) => (r.ok ? cache.put(u, r.clone()) : null))
-            .catch(() => null)
-        )
-      )
-    )
-  );
 });
 
 self.addEventListener('activate', (event) => {
@@ -43,6 +30,7 @@ self.addEventListener('activate', (event) => {
 });
 
 const isMatch = (url, list) => list.some((u) => url.pathname.endsWith('/' + u) || url.pathname === '/' + u);
+const isEngine = (url) => url.pathname.includes('/canvaskit/') || url.pathname.includes('/fonts/');
 
 self.addEventListener('fetch', (event) => {
   const req = event.request;
@@ -52,7 +40,7 @@ self.addEventListener('fetch', (event) => {
   // 后端接口与上传一律不拦
   if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/uploads/')) return;
 
-  if (isMatch(url, ENGINE)) {
+  if (isEngine(url)) {
     event.respondWith(
       caches.match(req).then(
         (hit) =>

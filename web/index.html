@@ -22,7 +22,7 @@
   <link rel="manifest" href="manifest.json">
 
   <!-- 先把入口脚本排进下载队列，别等 bootstrap 解析完才发现要它 -->
-  <link rel="preload" href="main.dart.js" as="script" crossorigin>
+  <link rel="preload" href="main.dart.js" as="script">
 
   <style>
     html, body {
@@ -72,26 +72,6 @@
     <div class="sub">LOADING</div>
   </div>
 
-  <script>
-    // 旧版 Service Worker 会把上一版资源咬住，导致更新后打开仍是白屏。
-    // 这里做一次性自愈：注销旧 SW、清空 cache，然后重载一次。
-    (function () {
-      try {
-        var KEY = 'sw-rescue-2.9.8-a';
-        if (localStorage.getItem(KEY) === '1') return;
-        localStorage.setItem(KEY, '1');
-        if (window.caches && caches.keys) {
-          caches.keys().then(function (ks) { ks.forEach(function (k) { caches.delete(k); }); });
-        }
-        if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
-          navigator.serviceWorker.getRegistrations().then(function (rs) {
-            if (!rs || !rs.length) return;
-            Promise.all(rs.map(function (r) { return r.unregister(); }))
-              .then(function () { location.reload(); });
-          });
-        }
-      } catch (e) {}
-    })();
   </script>
   <script src="flutter_bootstrap.js" async></script>
   <script>
