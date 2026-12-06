@@ -16,6 +16,7 @@ import '../services/diag_log.dart';
 import '../services/ip_location.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
+import '../theme/theme_controller.dart';
 import '../widgets/app_image.dart';
 import '../widgets/ui_kit.dart';
 import '../widgets/update_sheet.dart';
@@ -526,6 +527,12 @@ class _ProfilePageState extends State<ProfilePage> {
               title: '设置与帮助',
               children: [
                 _Entry(
+                  icon: Icons.dark_mode_outlined,
+                  title: '深色模式',
+                  trailing: ThemeController.instance.label,
+                  onTap: _pickThemeMode,
+                ),
+                _Entry(
                   icon: Icons.system_update_alt_rounded,
                   title: '检查更新',
                   trailing: 'v$kAppVersion',
@@ -722,6 +729,40 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   /// 手动检查更新：有新版本弹下载弹窗，没有就给个「已是最新」的提示
+  Future<void> _pickThemeMode() async {
+    final picked = await showDialog<ThemeMode>(
+      context: context,
+      builder: (ctx) {
+        final current = ThemeController.instance.mode;
+        Widget tile(ThemeMode mode, String label, String desc) => RadioListTile<ThemeMode>(
+              value: mode,
+              groupValue: current,
+              title: Text(label),
+              subtitle: Text(desc, style: const TextStyle(fontSize: 12)),
+              onChanged: (v) => Navigator.of(ctx).pop(v),
+            );
+        return AlertDialog(
+          title: const Text('外观'),
+          contentPadding: const EdgeInsets.symmetric(vertical: 8),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              tile(ThemeMode.system, '跟随系统', '手机切深色，App 跟着切'),
+              tile(ThemeMode.light, '浅色', '一直用薄荷奶白底'),
+              tile(ThemeMode.dark, '深色', '夜里刷帖不刺眼'),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('取消')),
+          ],
+        );
+      },
+    );
+    if (picked == null || !mounted) return;
+    await ThemeController.instance.set(picked);
+    if (mounted) setState(() {});
+  }
+
   Future<void> _checkUpdate() async {
     if (!AppUpdateService.instance.supported) {
       ScaffoldMessenger.of(context).showSnackBar(

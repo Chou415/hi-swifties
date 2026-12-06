@@ -27,6 +27,7 @@ import 'pages/video_edit_page.dart';
 import 'theme/app_colors.dart';
 import 'widgets/update_watcher.dart';
 import 'theme/app_theme.dart';
+import 'theme/theme_controller.dart';
 
 /// 本地预览开关：`--dart-define=PREVIEW_HOME=true` 时跳过登录直奔主界面，
 /// 只用于截图验收，正式包不带这个 define。
@@ -119,6 +120,7 @@ class _BootstrapGateState extends State<BootstrapGate> {
       stories = StoryStore();
 
       // 先探一次后端：连不上就整程走本地，避免每个请求都卡 15 秒
+      await ThemeController.instance.load(); // 深色模式选择，先于首帧
       await ApiConfig.loadRuntimeBase(); // 读用户手动填过的服务器地址
       await ApiConfig.probe();
       debugPrint('[启动] 后端可达=${ApiConfig.hasBackend} ${ApiConfig.probeError ?? ''}');
@@ -400,14 +402,17 @@ class HiSwiftiesApp extends StatelessWidget {
       videos: videos,
       follow: follow,
       stories: stories,
-      child: MaterialApp(
+      child: ListenableBuilder(
+        listenable: ThemeController.instance,
+        builder: (context, _) => MaterialApp(
         title: 'Hi, Swifties',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.light,
         darkTheme: AppTheme.dark,
-        themeMode: ThemeMode.system,
+        themeMode: ThemeController.instance.mode,
         home: UpdateWatcher(
           child: kPreviewHome ? const MainScaffold() : const AuthGate(),
+        ),
         ),
       ),
     );

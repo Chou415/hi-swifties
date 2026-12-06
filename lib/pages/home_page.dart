@@ -17,6 +17,7 @@ import 'auth_page.dart';
 import 'compose_post_page.dart';
 import 'compose_story_page.dart';
 import 'news_page.dart';
+import 'notifications_page.dart';
 import 'post_detail_page.dart';
 import 'search_page.dart';
 import 'story_viewer_page.dart';
@@ -180,7 +181,7 @@ class _HomePageState extends State<HomePage> {
           const SizedBox(width: 9),
           CircleGhostButton(
             icon: Icons.notifications_none,
-            onTap: () => _push(const NewsPage()),
+            onTap: () => _push(const NotificationsPage()),
           ),
           const SizedBox(width: 9),
           CircleGhostButton(

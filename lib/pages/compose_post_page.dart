@@ -272,16 +272,24 @@ class _ComposePostPageState extends State<ComposePostPage> {
     final hotTopics = TopicUtils.rank(provider.posts.posts);
     final text = _contentController.text;
     final canPublish = text.trim().isNotEmpty && !_busy;
+    final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
-        title: const Text('发布帖子'),
+        leading: IconButton(
+          tooltip: '取消',
+          icon: const Icon(Icons.close_rounded, size: 22),
+          onPressed: _busy ? null : () => Navigator.of(context).maybePop(),
+        ),
+        title: const Text('发布笔记',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+        centerTitle: true,
         actions: [
-          TextButton.icon(
+          IconButton(
+            tooltip: '存草稿',
             onPressed: _busy ? null : _saveDraft,
-            icon: const Icon(Icons.save_outlined, size: 18),
-            label: const Text('草稿'),
-            style: TextButton.styleFrom(foregroundColor: AppColors.textSecondary),
+            icon: const Icon(Icons.bookmark_add_outlined, size: 21),
           ),
           Padding(
             padding: const EdgeInsets.only(right: 12),
@@ -290,14 +298,17 @@ class _ComposePostPageState extends State<ComposePostPage> {
                 onPressed: canPublish ? _submit : null,
                 style: FilledButton.styleFrom(
                   backgroundColor: AppColors.primary,
-                  disabledBackgroundColor: AppColors.primarySoft,
-                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+                  disabledBackgroundColor: scheme.primaryContainer,
+                  foregroundColor: Colors.white,
+                  disabledForegroundColor: scheme.onSurfaceVariant,
+                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 7),
                   minimumSize: Size.zero,
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
                 ),
                 child: Text(
                   _busy ? (_uploadHint ?? '发布中…') : '发布',
-                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                  style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
                 ),
               ),
             ),
@@ -305,8 +316,8 @@ class _ComposePostPageState extends State<ComposePostPage> {
         ],
         bottom: _busy
             ? const PreferredSize(
-                preferredSize: Size.fromHeight(3),
-                child: LinearProgressIndicator(minHeight: 3),
+                preferredSize: Size.fromHeight(2),
+                child: LinearProgressIndicator(minHeight: 2),
               )
             : null,
       ),
@@ -314,26 +325,31 @@ class _ComposePostPageState extends State<ComposePostPage> {
         key: _formKey,
         child: ListView(
           controller: _scroll,
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
           children: [
+            // 图片先放最上面，发笔记的第一眼就是图
+            _buildImageGrid(),
+            const SizedBox(height: 14),
+
             // 正文
             Container(
               decoration: BoxDecoration(
-                color: Theme.of(context).cardTheme.color,
-                borderRadius: BorderRadius.circular(AppSpacing.radiusCard),
+                color: scheme.surface,
+                borderRadius: BorderRadius.circular(16),
               ),
-              padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+              padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   TextFormField(
                     controller: _contentController,
                     maxLines: null,
-                    minLines: 5,
+                    minLines: 6,
                     maxLength: _maxChars,
-                    style: const TextStyle(fontSize: 15, height: 1.55),
-                    decoration: const InputDecoration(
-                      hintText: '分享今天和 Taylor 有关的小事…\n带上 #话题 会出现在话题榜里',
+                    style: TextStyle(fontSize: 15, height: 1.55, color: scheme.onSurface),
+                    decoration: InputDecoration(
+                      hintText: '分享你的 Taylor 时刻…\n带上 #话题，同好更容易刷到你',
+                      hintStyle: TextStyle(fontSize: 15, height: 1.55, color: scheme.onSurfaceVariant),
                       alignLabelWithHint: true,
                       border: InputBorder.none,
                       enabledBorder: InputBorder.none,
@@ -343,52 +359,72 @@ class _ComposePostPageState extends State<ComposePostPage> {
                     ),
                     validator: (v) => (v == null || v.trim().isEmpty) ? '写点内容再发布吧' : null,
                   ),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: Text(
-                      '${text.length}/$_maxChars',
-                      style: AppTextStyles.captionStyle(context),
-                    ),
+                  Row(
+                    children: [
+                      InkWell(
+                        onTap: _busy ? null : () => _addTopic(hotTopics),
+                        borderRadius: BorderRadius.circular(14),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                          decoration: BoxDecoration(
+                            border: Border.all(color: scheme.outlineVariant),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.tag_rounded, size: 14, color: scheme.onSurfaceVariant),
+                              const SizedBox(width: 3),
+                              Text('话题',
+                                  style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const Spacer(),
+                      Text('${text.length}/$_maxChars',
+                          style: AppTextStyles.captionStyle(context)),
+                    ],
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: AppSpacing.gapCard),
+            const SizedBox(height: 16),
 
-            // 图片九宫格
-            _buildImageGrid(),
-            const SizedBox(height: AppSpacing.gapCard),
-
-            // 版式
             _buildLayoutPicker(),
-            const SizedBox(height: AppSpacing.gapCard),
+            const SizedBox(height: 16),
 
-            // 分类
             Text('分类', style: AppTextStyles.captionStyle(context)),
             const SizedBox(height: 8),
             Wrap(
-              spacing: AppSpacing.gapSmall,
+              spacing: 8,
               runSpacing: 8,
               children: _tags.map((tag) {
                 final active = tag == _tag;
-                return ChoiceChip(
-                  label: Text(tag),
-                  selected: active,
-                  onSelected: (_) => setState(() => _tag = tag),
-                  showCheckmark: false,
-                  backgroundColor: Theme.of(context).cardTheme.color,
-                  selectedColor: AppColors.primary,
-                  labelStyle: TextStyle(
-                    fontSize: 13,
-                    color: active ? Colors.white : Theme.of(context).colorScheme.onSurface,
-                  ),
-                  side: BorderSide(
-                    color: active ? AppColors.primary : AppColors.primarySoft,
+                return GestureDetector(
+                  onTap: () => setState(() => _tag = tag),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                    decoration: BoxDecoration(
+                      color: active ? AppColors.primary : scheme.surface,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: active ? AppColors.primary : scheme.outlineVariant,
+                      ),
+                    ),
+                    child: Text(
+                      tag,
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: active ? Colors.white : scheme.onSurface,
+                        fontWeight: active ? FontWeight.w600 : FontWeight.normal,
+                      ),
+                    ),
                   ),
                 );
               }).toList(),
             ),
-            const SizedBox(height: AppSpacing.gapMedium),
+            const SizedBox(height: 18),
             Text(
               ApiConfig.hasBackend
                   ? '发布会同步到你的账号，换设备也能看到。'
@@ -403,6 +439,7 @@ class _ComposePostPageState extends State<ComposePostPage> {
   }
 
   Widget _buildImageGrid() {
+    final scheme = Theme.of(context).colorScheme;
     final cells = <Widget>[
       ..._images.asMap().entries.map((e) => _imageCell(e.key)),
       if (_images.length < _maxImages) _addCell(),
@@ -411,9 +448,11 @@ class _ComposePostPageState extends State<ComposePostPage> {
       crossAxisCount: 3,
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
-      mainAxisSpacing: 8,
-      crossAxisSpacing: 8,
-      children: cells,
+      mainAxisSpacing: 6,
+      crossAxisSpacing: 6,
+      children: cells
+          .map((c) => ClipRRect(borderRadius: BorderRadius.circular(10), child: c))
+          .toList(),
     );
   }
 
@@ -423,11 +462,21 @@ class _ComposePostPageState extends State<ComposePostPage> {
       children: [
         GestureDetector(
           onTap: () => _previewImage(index),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(AppSpacing.radiusImage),
-            child: AppImage(path: _images[index], fit: BoxFit.cover),
-          ),
+          child: AppImage(path: _images[index], fit: BoxFit.cover),
         ),
+        if (index == 0)
+          Positioned(
+            left: 6,
+            bottom: 6,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: BoxDecoration(
+                color: Colors.black45,
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: const Text('封面', style: TextStyle(fontSize: 10, color: Colors.white)),
+            ),
+          ),
         Positioned(
           right: 4,
           top: 4,
@@ -436,7 +485,7 @@ class _ComposePostPageState extends State<ComposePostPage> {
             child: Container(
               padding: const EdgeInsets.all(3),
               decoration: const BoxDecoration(color: Colors.black54, shape: BoxShape.circle),
-              child: const Icon(Icons.close, size: 14, color: Colors.white),
+              child: const Icon(Icons.close, size: 13, color: Colors.white),
             ),
           ),
         ),
@@ -445,22 +494,23 @@ class _ComposePostPageState extends State<ComposePostPage> {
   }
 
   Widget _addCell() {
+    final scheme = Theme.of(context).colorScheme;
     return GestureDetector(
       onTap: _pickImage,
       child: Container(
         decoration: BoxDecoration(
-          color: AppColors.primaryLight,
-          borderRadius: BorderRadius.circular(AppSpacing.radiusImage),
-          border: Border.all(color: AppColors.primarySoft),
+          color: scheme.primaryContainer,
+          border: Border.all(color: scheme.outlineVariant),
+          borderRadius: BorderRadius.circular(10),
         ),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(Icons.add_photo_alternate_outlined, color: AppColors.primary, size: 26),
-            const SizedBox(height: 4),
+            Icon(Icons.add_rounded, color: scheme.onSurfaceVariant, size: 26),
+            const SizedBox(height: 2),
             Text(
               '${_images.length}/$_maxImages',
-              style: const TextStyle(fontSize: 11, color: AppColors.primary),
+              style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
             ),
           ],
         ),
@@ -474,6 +524,7 @@ class _ComposePostPageState extends State<ComposePostPage> {
       ('wide', '横版', '16:9 大图'),
       ('tall', '竖版', '3:4 长图'),
     ];
+    final scheme = Theme.of(context).colorScheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -487,11 +538,13 @@ class _ComposePostPageState extends State<ComposePostPage> {
                 onTap: () => setState(() => _layout = o.$1),
                 child: Container(
                   margin: const EdgeInsets.only(right: 8),
-                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  padding: const EdgeInsets.symmetric(vertical: 9),
                   decoration: BoxDecoration(
-                    color: active ? AppColors.primary : Theme.of(context).cardTheme.color,
-                    borderRadius: BorderRadius.circular(AppSpacing.radiusImage),
-                    border: Border.all(color: active ? AppColors.primary : AppColors.primarySoft),
+                    color: active ? scheme.primaryContainer : scheme.surface,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: active ? AppColors.primary : scheme.outlineVariant,
+                    ),
                   ),
                   child: Column(
                     children: [
@@ -500,16 +553,13 @@ class _ComposePostPageState extends State<ComposePostPage> {
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
-                          color: active ? Colors.white : AppColors.textPrimary,
+                          color: active ? AppColors.primary : scheme.onSurface,
                         ),
                       ),
-                      const SizedBox(height: 2),
+                      const SizedBox(height: 1),
                       Text(
                         o.$3,
-                        style: TextStyle(
-                          fontSize: 10.5,
-                          color: active ? Colors.white70 : AppColors.textHint,
-                        ),
+                        style: TextStyle(fontSize: 10.5, color: scheme.onSurfaceVariant),
                       ),
                     ],
                   ),
@@ -523,23 +573,26 @@ class _ComposePostPageState extends State<ComposePostPage> {
   }
 
   Widget _buildToolbar(List<TopicStat> hotTopics) {
+    final scheme = Theme.of(context).colorScheme;
     return SafeArea(
       top: false,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
         decoration: BoxDecoration(
-          color: Theme.of(context).cardTheme.color,
-          border: Border(top: BorderSide(color: AppColors.divider)),
+          color: scheme.surface,
+          border: Border(top: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.4))),
         ),
         child: Row(
           children: [
-            _toolButton(Icons.tag, '话题', () => _addTopic(hotTopics)),
-            const SizedBox(width: 8),
             _toolButton(Icons.image_outlined, '图片', _pickImage),
+            _toolButton(Icons.tag_rounded, '话题', () => _addTopic(hotTopics)),
             const Spacer(),
-            Text(
-              _busy ? (_uploadHint ?? '发布中…') : '每天发一条，记录你的 Era',
-              style: AppTextStyles.captionStyle(context),
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: Text(
+                _busy ? (_uploadHint ?? '发布中…') : '一条笔记，记录你的 Era',
+                style: AppTextStyles.captionStyle(context),
+              ),
             ),
           ],
         ),
@@ -548,14 +601,14 @@ class _ComposePostPageState extends State<ComposePostPage> {
   }
 
   Widget _toolButton(IconData icon, String label, VoidCallback onTap) {
+    final scheme = Theme.of(context).colorScheme;
     return TextButton.icon(
       onPressed: _busy ? null : onTap,
-      icon: Icon(icon, size: 17, color: AppColors.primary),
-      label: Text(label, style: const TextStyle(fontSize: 13, color: AppColors.textSecondary)),
+      icon: Icon(icon, size: 18, color: scheme.onSurface),
+      label: Text(label, style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant)),
       style: TextButton.styleFrom(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        backgroundColor: AppColors.primaryLight,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
     );
   }

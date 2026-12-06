@@ -41,6 +41,16 @@ class AppImage extends StatelessWidget {
     return px < 48 ? 48 : px;
   }
 
+  /// 列表/卡片里显示尺寸很小，却要下整张 3MB 原图，是首屏慢的主因。
+  /// 这里让服务端按需缩小（?w=），只对本站上传的图生效，外链原样返回。
+  static String _thumbUrl(String url, int? px) {
+    if (px == null || !url.contains('/uploads/') || url.contains('w=')) return url;
+    const buckets = [240, 360, 480, 720, 960];
+    final w = buckets.firstWhere((b) => b >= px, orElse: () => 960);
+    final sep = url.contains('?') ? '&' : '?';
+    return '$url${sep}w=$w';
+  }
+
   Widget _build(BuildContext context) {
     final p = path;
     if (p == null || p.trim().isEmpty) return _placeholder(context);
@@ -49,7 +59,7 @@ class AppImage extends StatelessWidget {
 
     if (p.startsWith('http')) {
       return Image.network(
-        p,
+        _thumbUrl(p, cw),
         width: width,
         height: height,
         fit: fit,

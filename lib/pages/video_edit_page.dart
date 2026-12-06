@@ -404,15 +404,38 @@ class _VideoEditPageState extends State<VideoEditPage> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('编辑并投稿'),
+        leading: IconButton(
+          tooltip: '取消',
+          icon: const Icon(Icons.close_rounded, size: 22),
+          onPressed: _busy ? null : () => Navigator.of(context).maybePop(),
+        ),
+        title: const Text('发布视频',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+        centerTitle: true,
         actions: [
-          TextButton(
+          IconButton(
+            tooltip: '存草稿',
             onPressed: _busy ? null : _saveDraft,
-            child: const Text('草稿'),
+            icon: const Icon(Icons.bookmark_add_outlined, size: 21),
           ),
-          TextButton(
-            onPressed: _busy ? null : _submit,
-            child: Text(_busy ? '发布中…' : '发布'),
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: Center(
+              child: FilledButton(
+                onPressed: _busy ? null : _submit,
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  disabledBackgroundColor: Theme.of(context).colorScheme.primaryContainer,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 7),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                ),
+                child: Text(_busy ? '发布中…' : '发布',
+                    style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+              ),
+            ),
           ),
         ],
         bottom: _busy
@@ -623,7 +646,7 @@ class _VideoEditPageState extends State<VideoEditPage> {
                   label: Text(t.topicTag),
                   selected: active,
                   onSelected: (_) => setState(() => _type = t),
-                  backgroundColor: Theme.of(context).cardTheme.color,
+                  backgroundColor: Theme.of(context).colorScheme.surface,
                   selectedColor: AppColors.primary,
                   labelStyle: TextStyle(
                     color: active
@@ -637,9 +660,21 @@ class _VideoEditPageState extends State<VideoEditPage> {
             const SizedBox(height: AppSpacing.gapSmall),
             TextFormField(
               controller: _titleController,
-              decoration: const InputDecoration(
-                labelText: '标题',
-                hintText: '例如：Eras Tour 东京场 Cruel Summer 饭拍',
+              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+              decoration: InputDecoration(
+                hintText: '给视频起个标题（必填）',
+                hintStyle: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w600,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+                filled: true,
+                fillColor: Theme.of(context).colorScheme.surface,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide.none,
+                ),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
               ),
               validator: (v) =>
                   (v == null || v.trim().isEmpty) ? '起个标题吧' : null,
@@ -687,7 +722,7 @@ class _VideoEditPageState extends State<VideoEditPage> {
                   label: Text(r),
                   selected: active,
                   onSelected: (_) => setState(() => _ratio = r),
-                  backgroundColor: Theme.of(context).cardTheme.color,
+                  backgroundColor: Theme.of(context).colorScheme.surface,
                   selectedColor: AppColors.primary,
                   labelStyle: TextStyle(
                     color: active
@@ -708,7 +743,7 @@ class _VideoEditPageState extends State<VideoEditPage> {
                   label: Text(q),
                   selected: active,
                   onSelected: (_) => setState(() => _quality = q),
-                  backgroundColor: Theme.of(context).cardTheme.color,
+                  backgroundColor: Theme.of(context).colorScheme.surface,
                   selectedColor: AppColors.primary,
                   labelStyle: TextStyle(
                     color: active
@@ -753,7 +788,7 @@ class _VideoEditPageState extends State<VideoEditPage> {
                   label: Text(p.label),
                   selected: active,
                   onSelected: (_) => setState(() => _watermarkPosition = p),
-                  backgroundColor: Theme.of(context).cardTheme.color,
+                  backgroundColor: Theme.of(context).colorScheme.surface,
                   selectedColor: AppColors.primary,
                   labelStyle: TextStyle(
                     color: active
@@ -791,7 +826,7 @@ class _VideoEditPageState extends State<VideoEditPage> {
                 margin: const EdgeInsets.only(bottom: 8),
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 decoration: BoxDecoration(
-                  color: Theme.of(context).cardTheme.color,
+                  color: Theme.of(context).colorScheme.surface,
                   borderRadius: BorderRadius.circular(AppSpacing.radiusCard),
                 ),
                 child: Row(

@@ -5,7 +5,7 @@
 // 这里自己管缓存：引擎/字体走 cache-first，入口 JS 走 network-first（保证能更新）。
 // 每次发版把 VERSION 改掉，旧缓存会在 activate 时清掉。
 
-const VERSION = '2.9.13-web2';
+const VERSION = '2.9.15-web1';
 // 这两类第一次取到就落盘，之后 cache-first
 const ENGINE = ['canvaskit/', 'fonts/'];
 const CACHE = 'hi-swifties-' + VERSION;

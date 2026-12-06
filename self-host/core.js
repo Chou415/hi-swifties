@@ -166,6 +166,75 @@ function sniffImageMime(bytes) {
   return "image/jpeg";
 }
 
+// 缩略图宽度分档：客户端传什么都夹到这几档，避免缓存被 ?w=481 这类值打散
+const THUMB_WIDTHS = [240, 360, 480, 720, 960];
+function thumbBucket(raw) {
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return THUMB_WIDTHS.find((w) => w >= n) || 960;
+}
+
+// 读回一张上传图的完整字节（兼容单文件与分片两种存法）
+async function loadUploadBytes(storage, name) {
+  const single = await loadBlob(storage, `uploads/${name}`);
+  if (single) return single;
+  const rawMeta = await storage.get(`uploads/${name}/meta`);
+  if (!rawMeta) return null;
+  let meta;
+  try {
+    meta = JSON.parse(typeof rawMeta === "string" ? rawMeta : new TextDecoder().decode(rawMeta));
+  } catch {
+    return null;
+  }
+  const parts = Number(meta.parts || 0);
+  const size = Number(meta.size || 0);
+  const buf = new Uint8Array(size);
+  let at = 0;
+  for (let i = 0; i < parts; i++) {
+    const piece = await loadBlob(storage, `uploads/${name}/part-${i}`);
+    if (!piece) return null;
+    buf.set(piece, at);
+    at += piece.length;
+  }
+  return buf.subarray(0, at);
+}
+
+// 按需生成并缓存缩略图：第一次请求付一次 ffmpeg 的代价，之后都是读文件
+async function getOrMakeThumb(storage, name, width) {
+  const fsp = await import("node:fs/promises");
+  const os = await import("node:os");
+  const nodePath = await import("node:path");
+  const { execFile } = await import("node:child_process");
+  const dir = nodePath.join(process.env.DATA_DIR || "/opt/hi-swifties/data", "thumbs");
+  const out = nodePath.join(dir, `${name.replace(/[^A-Za-z0-9._-]/g, "_")}-${width}.jpg`);
+  try {
+    return await fsp.readFile(out);
+  } catch (e) {
+    if (e && e.code !== "ENOENT") throw e;
+  }
+  const src = await loadUploadBytes(storage, name);
+  if (!src) return null;
+  await fsp.mkdir(dir, { recursive: true });
+  const tmpIn = nodePath.join(os.tmpdir(), `hs-thumb-${Date.now()}.src`);
+  await fsp.writeFile(tmpIn, src);
+  try {
+    await new Promise((resolve, reject) => {
+      execFile(
+        "ffmpeg",
+        ["-y", "-i", tmpIn, "-vf", `scale='min(${width},iw)':-2`, "-q:v", "4", "-f", "mjpeg", out],
+        { timeout: 30000 },
+        (err) => (err ? reject(err) : resolve()),
+      );
+    });
+    return await fsp.readFile(out);
+  } catch (e) {
+    console.error("[thumb] 生成失败", name, e && e.message);
+    return null;
+  } finally {
+    await fsp.rm(tmpIn, { force: true });
+  }
+}
+
 function bytesToBase64(bytes) {
   let bin = "";
   const chunk = 0x8000;
@@ -1573,6 +1642,25 @@ async function route(req) {
   if (route.startsWith("/uploads/") && (req.method === "GET" || req.method === "HEAD")) {
     const name = route.slice("/uploads/".length).split("/").pop() || "";
     const ext = (name.split(".").pop() || "").toLowerCase();
+
+    // 列表页缩略图：?w=480 时现生成并缓存一张小图，避免每条帖子都下一张原图。
+    // 只对 jpg/png/webp 生效，gif 保留动画走原图。
+    const wantW = thumbBucket(url.searchParams.get("w"));
+    if (wantW && ["jpg", "jpeg", "png", "webp"].includes(ext)) {
+      const thumb = await getOrMakeThumb(storage, name, wantW);
+      if (thumb) {
+        const th = {
+          ...CORS,
+          "Content-Type": "image/jpeg",
+          "Cache-Control": "public, max-age=2592000, immutable",
+          "Content-Length": String(thumb.length),
+        };
+        if (req.method === "HEAD") return new Response(null, { status: 200, headers: th });
+        return new Response(thumb, { status: 200, headers: th });
+      }
+      // 生成失败就退回原图，不要让图片变成 404
+    }
+
     const headers = {
       ...CORS,
       "Content-Type": MIME[ext] || "application/octet-stream",
