@@ -14,8 +14,10 @@ import PhotosUI
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
-    let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "HiSwiftiesNative")
-    HiSwiftiesNative.register(with: registrar)
+    // registrar(forPlugin:) 返回可选值，必须解包后再注册
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "HiSwiftiesNative") {
+      HiSwiftiesNative.register(with: registrar)
+    }
   }
 }
 
