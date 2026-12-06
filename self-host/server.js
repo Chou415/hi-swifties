@@ -10,13 +10,18 @@ import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { createHandler } from "./core.js";
 
-// 存储方式二选一：
-//   STORAGE=local  -> 写本机磁盘（自托管，配 DATA_DIR）
-//   其它/不填       -> 写 GitHub 私有仓库（Antideploy 这类无持久磁盘的托管）
-const USE_LOCAL = String(process.env.STORAGE || "").toLowerCase() === "local";
-const store = USE_LOCAL
-  ? await import("./local-store.js")
-  : await import("./github-store.js");
+// 存储方式三选一：
+//   STORAGE=local -> 写本机磁盘（自托管，配 DATA_DIR），当前生产用的就是这个
+//   STORAGE=cos   -> 写腾讯云 COS（视频多了以后切这个，配 COS_* 环境变量）
+//   其它/不填      -> 写 GitHub 私有仓库（Antideploy 这类无持久磁盘的托管）
+const STORAGE_MODE = String(process.env.STORAGE || "").toLowerCase();
+const store =
+  STORAGE_MODE === "local"
+    ? await import("./local-store.js")
+    : STORAGE_MODE === "cos"
+      ? await import("./cos-store.js")
+      : await import("./github-store.js");
+console.log(`[storage] mode=${STORAGE_MODE || "github"} ${store.storageInfo ? JSON.stringify(store.storageInfo()) : ""}`);
 
 const handler = createHandler(store);
 

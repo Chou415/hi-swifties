@@ -7,6 +7,9 @@
     "start": "node server.js",
     "migrate": "node tools/migrate-from-github.mjs"
   },
+  "dependencies": {
+    "cos-nodejs-sdk-v5": "^2.14.0"
+  },
   "engines": {
     "node": ">=20"
   }
