@@ -84,6 +84,75 @@ function withRelTime(item) {
 
 // 长视频按 8MB 分片存进数据仓（令牌只有 contents 权限），播放时按 Range 拼回来
 const VIDEO_PART_SIZE = 8 * 1024 * 1024;
+
+// ——— HEVC/.mov 自动转 H.264 ———
+// iPhone 相册直出 HEVC 编码的 .mov：Safari 能播，安卓 Chrome 黑屏。
+// 上传完在后台排队转码，转好把 meta 换成 video/mp4；转码期间照旧能播（Safari）。
+// 转码在模块级函数里跑，需要拿到 createHandler 里的 storage
+let activeStorage = null;
+const transcodeSeen = new Set();
+let transcodeChain = Promise.resolve();
+
+// 串行执行（1 核机器同时转两个会互相拖死），调用方 await 它才返回地址，
+// 这样客户端拿到的链接一开始就是 H.264，不会出现「先能播后黑屏」。
+function queueTranscode(u, size) {
+  if (transcodeSeen.has(u)) return transcodeChain;
+  transcodeSeen.add(u);
+  transcodeChain = transcodeChain
+    .then(() => transcodeToMp4(u, size))
+    .catch((e) => {
+      console.error("[transcode] 失败", u, e && e.message);
+    });
+  return transcodeChain;
+}
+
+async function transcodeToMp4(u, size) {
+  const { execFile } = await import("node:child_process");
+  const fsp = await import("node:fs/promises");
+  const os = await import("node:os");
+  const nodePath = await import("node:path");
+
+  const parts = Math.ceil(size / VIDEO_PART_SIZE);
+  const chunks = [];
+  for (let i = 0; i < parts; i++) {
+    const b = await loadBlob(activeStorage, `videos/${u}/part-${i}`);
+    if (!b) throw new Error(`缺第 ${i} 片`);
+    chunks.push(b);
+  }
+  const src = Buffer.concat(chunks);
+
+  const tmpDir = nodePath.join(os.tmpdir(), "hs-transcode");
+  await fsp.mkdir(tmpDir, { recursive: true });
+  const inFile = nodePath.join(tmpDir, `${u}.src`);
+  const outFile = nodePath.join(tmpDir, `${u}.mp4`);
+  await fsp.writeFile(inFile, src);
+
+  await new Promise((resolve, reject) => {
+    execFile(
+      "ffmpeg",
+      ["-y", "-i", inFile, "-c:v", "libx264", "-preset", "ultrafast", "-crf", "24",
+       "-threads", "1", "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", outFile],
+      { timeout: 600000, maxBuffer: 2 * 1024 * 1024 },
+      (err) => (err ? reject(err) : resolve()),
+    );
+  });
+
+  const out = await fsp.readFile(outFile);
+  const newParts = Math.ceil(out.length / VIDEO_PART_SIZE);
+  for (let i = 0; i < newParts; i++) {
+    const slice = out.subarray(i * VIDEO_PART_SIZE, Math.min((i + 1) * VIDEO_PART_SIZE, out.length));
+    dropBlob(`videos/${u}/part-${i}`);
+    await activeStorage.set(`videos/${u}/part-${i}`, bytesToBase64(slice));
+  }
+  dropBlob(`videos/${u}/meta`);
+  await activeStorage.set(
+    `videos/${u}/meta`,
+    JSON.stringify({ size: out.length, parts: newParts, mime: "video/mp4", ext: "mp4", transcoded: true }),
+  );
+  await fsp.rm(inFile, { force: true });
+  await fsp.rm(outFile, { force: true });
+  console.log(`[transcode] ${u} ${size} -> ${out.length}`);
+}
 const MAX_VIDEO_TOTAL = 60 * 1024 * 1024;
 
 /// 按文件头判断真实图片格式：客户端可能传 HEIC 却叫 .jpg，
@@ -143,6 +212,15 @@ function cacheLookup(key) {
   return hit;
 }
 
+// 写入后必须清掉解码缓存，否则同一个 key 会一直吐旧字节（转码后尤其致命）
+function dropBlob(key) {
+  const prev = blobCache.get(key);
+  if (prev) {
+    blobCacheBytes -= prev.length;
+    blobCache.delete(key);
+  }
+}
+
 function cacheStore(key, buf) {
   if (buf.length > BLOB_CACHE_MAX / 2) return buf;
   const prev = blobCache.get(key);
@@ -182,6 +260,7 @@ function parseRange(value, size) {
 }
 
 export function createHandler(storage) {
+  activeStorage = storage;
   let db = structuredClone(EMPTY);
   let loaded = false;
 
@@ -1250,20 +1329,37 @@ async function route(req) {
     const ext = ct.includes("webm") ? "webm" : ct.includes("quicktime") ? "mov" : "mp4";
     const id = uid();
 
-    if (bytes.length <= MAX_VIDEO_UPLOAD) {
+    if (bytes.length <= MAX_VIDEO_UPLOAD && ext !== "mov") {
       const fileName = `${id}.${ext}`;
       await storage.set(`uploads/${fileName}`, bytesToBase64(bytes));
       return json(200, { url: "/uploads/" + fileName, size: bytes.length, channel: "inline" });
+    }
+    if (bytes.length <= MAX_VIDEO_UPLOAD && ext === "mov") {
+      // 小段 .mov 也走分片目录 + 后台转码，保证安卓端能播
+      dropBlob(`videos/${id}/part-0`);
+      await storage.set(`videos/${id}/part-0`, bytesToBase64(bytes));
+      await storage.set(
+        `videos/${id}/meta`,
+        JSON.stringify({ size: bytes.length, parts: 1, mime: "video/quicktime", ext: "mov" }),
+      );
+      await queueTranscode(id, bytes.length);
+      return json(200, { url: `/v/${id}.mp4`, size: bytes.length, channel: "chunked" });
     }
 
     // 长视频：切成 8MB 一片，每片单独写，避免单次请求体过大
     const parts = Math.ceil(bytes.length / VIDEO_PART_SIZE);
     for (let i = 0; i < parts; i++) {
       const slice = bytes.subarray(i * VIDEO_PART_SIZE, Math.min((i + 1) * VIDEO_PART_SIZE, bytes.length));
+      dropBlob(`videos/${id}/part-${i}`);
       await storage.set(`videos/${id}/part-${i}`, bytesToBase64(slice));
     }
     await storage.set(`videos/${id}/meta`, JSON.stringify({ size: bytes.length, parts, mime: `video/${ext === "mov" ? "quicktime" : ext}`, ext }));
-    return json(200, { url: `/v/${id}.${ext}`, size: bytes.length, channel: "chunked" });
+    if (ext === "mov") await queueTranscode(id, bytes.length);
+    return json(200, {
+      url: `/v/${id}.${ext === "webm" ? "webm" : "mp4"}`,
+      size: bytes.length,
+      channel: "chunked",
+    });
   }
 
   // ——— 视频分片直传：网页端（尤其 iOS Safari）按 8MB 一片往上送 ———
@@ -1305,6 +1401,7 @@ async function route(req) {
     }
     if (!bytes.length) return json(400, { message: "这片是空的，重传这片" });
     if (bytes.length > VIDEO_PART_SIZE) return json(413, { message: "单片超过 8MB，分小一点" });
+    dropBlob(`videos/${u}/part-${idx}`);
     await storage.set(`videos/${u}/part-${idx}`, bytesToBase64(bytes));
     return json(200, { ok: true, index: idx, size: bytes.length });
   }
@@ -1329,7 +1426,19 @@ async function route(req) {
       `videos/${u}/meta`,
       JSON.stringify({ size, parts, mime: `video/${ext === "mov" ? "quicktime" : ext}`, ext }),
     );
-    return json(200, { url: `/v/${u}.${ext}`, size, parts, channel: "chunked-direct" });
+    if (ext === "mov") await queueTranscode(u, size);
+    // 统一给 .mp4 结尾的地址；转码后大小以 meta 为准
+    const finalMeta = await storage.get(`videos/${u}/meta`);
+    let finalSize = size;
+    if (finalMeta) {
+      try { finalSize = JSON.parse(finalMeta).size || size; } catch (e) {}
+    }
+    return json(200, {
+      url: `/v/${u}.${ext === "webm" ? "webm" : "mp4"}`,
+      size: finalSize,
+      parts,
+      channel: "chunked-direct",
+    });
   }
 
   // ——— 视频直链：支持 Range，并且是边读边发（不再攒满整个文件才吐字节）———
@@ -1352,9 +1461,12 @@ async function route(req) {
         ...CORS,
         "Content-Type": type,
         "Accept-Ranges": "bytes",
+        // 正在转码的 .mov 不要被缓存：转完同一个链接内容会变，缓存住了就是黑屏
         "Cache-Control": type.includes("android.package-archive")
           ? "public, max-age=600"
-          : "public, max-age=3600",
+          : meta.transcoded
+            ? "public, max-age=86400"
+            : "no-cache, must-revalidate",
       };
       if (type.includes("android.package-archive")) {
         headers["Content-Disposition"] = `attachment; filename="${meta.fileName || "Hi-Swifties.apk"}"`;
@@ -1420,6 +1532,7 @@ async function route(req) {
     const parts = Math.ceil(bytes.length / IMG_INLINE_MAX);
     for (let i = 0; i < parts; i++) {
       const slice = bytes.slice(i * IMG_INLINE_MAX, Math.min((i + 1) * IMG_INLINE_MAX, bytes.length));
+      dropBlob(`uploads/${fileName}/part-${i}`);
       await storage.set(`uploads/${fileName}/part-${i}`, bytesToBase64(slice));
     }
     await storage.set(`uploads/${fileName}/meta`, JSON.stringify({ size: bytes.length, parts, mime, ext }));
@@ -1450,6 +1563,7 @@ async function route(req) {
     const parts = Math.ceil(total / IMG_INLINE_MAX);
     for (let i = 0; i < parts; i++) {
       const slice = bin.slice(i * IMG_INLINE_MAX, Math.min((i + 1) * IMG_INLINE_MAX, total));
+      dropBlob(`uploads/${fileName}/part-${i}`);
       await storage.set(`uploads/${fileName}/part-${i}`, btoa(slice));
     }
     await storage.set(`uploads/${fileName}/meta`, JSON.stringify({ size: total, parts, mime, ext }));
