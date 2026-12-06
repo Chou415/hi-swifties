@@ -235,6 +235,21 @@ async function getOrMakeThumb(storage, name, width) {
   }
 }
 
+const ipLocateCache = new Map(); // ip -> { at, data }
+
+// 取真实客户端 IP：优先 CDN/代理写进来的头，去掉 IPv6 的 ::ffff: 前缀
+function clientIpOf(req) {
+  const raw =
+    req.headers.get("cf-connecting-ip") ||
+    req.headers.get("x-real-ip") ||
+    (req.headers.get("x-forwarded-for") || "").split(",")[0] ||
+    "";
+  const ip = String(raw).trim().replace(/^::ffff:/i, "");
+  if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(ip) && !/^[0-9a-fA-F:]{7,}$/.test(ip)) return "";
+  if (ip === "127.0.0.1" || ip === "::1") return "";
+  return ip;
+}
+
 function bytesToBase64(bytes) {
   let bin = "";
   const chunk = 0x8000;
@@ -424,6 +439,7 @@ function publicUser(u) {
     nickname: u.nickname,
     bio: u.bio || "",
     avatar: u.avatar || "",
+    cover: u.cover || "",
     createdAt: u.createdAt,
     sid: sidOf(u),
     // 黄V资深创作者：站长审核通过后为 true
@@ -663,6 +679,11 @@ async function route(req) {
     if (body.avatar != null) {
       const avatar = String(body.avatar ?? "").trim();
       if (avatar.startsWith("http")) user.avatar = avatar;
+    }
+    // 主页封面：只接受 http(s) 地址，传空串表示恢复默认渐变
+    if (body.cover != null) {
+      const cover = String(body.cover ?? "").trim();
+      if (cover === "" || cover.startsWith("http")) user.cover = cover;
     }
     await saveDb();
     return json(200, { token: user.token, user: { ...publicUser(user), followers: followerCount(user.id) } });
@@ -1197,6 +1218,7 @@ async function route(req) {
         nickname: target.nickname || "Swifties",
         bio: target.bio || "",
         avatar: target.avatar || "",
+        cover: target.cover || "",
         creator: target.creatorStatus === "approved",
         followers: followerCount(target.id),
         following: !!me && db.follows.some((f) => f.followerId === me.id && f.followingId === target.id),
@@ -1335,6 +1357,32 @@ async function route(req) {
   }
 
   // ——— App 版本：客户端启动时来问一次，有新包就给下载地址 ———
+  // ——— IP 属地：App 个人主页显示「IP 属地 重庆」———
+  // 用请求头的真实 IP 反查，服务端查一次缓存 10 分钟，避免每次打开都打第三方接口。
+  if (route === "/api/ip" && req.method === "GET") {
+    const ip = clientIpOf(req);
+    if (!ip) return json(200, { ip: "", province: "", city: "", isp: "" });
+    const hit = ipLocateCache.get(ip);
+    if (hit && Date.now() - hit.at < 10 * 60 * 1000) return json(200, hit.data);
+    const data = { ip, province: "", city: "", isp: "" };
+    try {
+      const r = await fetch(
+        `http://ip-api.com/json/${encodeURIComponent(ip)}?lang=zh-CN&fields=status,regionName,city,isp`,
+        { signal: AbortSignal.timeout(4000) },
+      );
+      const j = await r.json();
+      if (j && j.status === "success") {
+        data.province = String(j.regionName || "").trim().slice(0, 20);
+        data.city = String(j.city || "").trim().slice(0, 20);
+        data.isp = String(j.isp || "").trim().slice(0, 30);
+      }
+    } catch (e) {
+      console.error("[ip] 查询失败", e && e.message);
+    }
+    ipLocateCache.set(ip, { at: Date.now(), data });
+    return json(200, data);
+  }
+
   if (route === "/api/app/version" && req.method === "GET") {
     const raw = await storage.get("app/release");
     if (!raw) return json(200, { latest: null });

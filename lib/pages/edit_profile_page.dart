@@ -4,6 +4,7 @@ import '../data/image_upload.dart';
 import '../main.dart';
 import '../services/image_prep.dart';
 import '../services/native_bridge.dart';
+import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../widgets/app_image.dart';
 
@@ -12,6 +13,8 @@ class EditProfilePage extends StatefulWidget {
   final String initialNickname;
   final String initialBio;
   final String initialAvatar;
+  /// 主页封面：http 地址，空串表示默认渐变
+  final String initialCover;
   final String? email;
 
   const EditProfilePage({
@@ -19,6 +22,7 @@ class EditProfilePage extends StatefulWidget {
     required this.initialNickname,
     required this.initialBio,
     required this.initialAvatar,
+    this.initialCover = '',
     this.email,
   });
 
@@ -31,8 +35,11 @@ class _EditProfilePageState extends State<EditProfilePage> {
   late final TextEditingController _nicknameController;
   late final TextEditingController _bioController;
   late String _avatarPath;
+  late String _coverPath;
   bool _busy = false;
   bool _picking = false;
+  bool _pickingCover = false;
+  PreparedImage? _pendingCover;
   /// 刚选好、还没上传的头像（规整过，上传时直接用，避免重复解码）
   PreparedImage? _pending;
   /// 头像是「只存在本机」时给用户一句实话
@@ -44,6 +51,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
     _nicknameController = TextEditingController(text: widget.initialNickname);
     _bioController = TextEditingController(text: widget.initialBio);
     _avatarPath = widget.initialAvatar;
+    _coverPath = widget.initialCover;
   }
 
   @override
@@ -90,6 +98,32 @@ class _EditProfilePageState extends State<EditProfilePage> {
     });
   }
 
+  Future<void> _pickCover() async {
+    if (_pickingCover || _busy) return;
+    setState(() => _pickingCover = true);
+    final r = await NativeBridge.pickImageResult();
+    if (!mounted) return;
+    if (!r.ok) {
+      setState(() => _pickingCover = false);
+      if (r.error != null && !r.error!.startsWith('已取消')) _toast(r.error!);
+      return;
+    }
+    final picked = r.path!;
+    setState(() {
+      _coverPath = picked;
+      _pendingCover = null;
+      _pickingCover = false;
+    });
+    final prepared = await prepareImageForUpload(picked);
+    if (!mounted || prepared == null) return;
+    final saved = await NativeBridge.saveLocalImage(prepared.path ?? picked);
+    if (!mounted) return;
+    setState(() {
+      _pendingCover = prepared;
+      if (saved != null && saved.isNotEmpty) _coverPath = saved;
+    });
+  }
+
   void _toast(String msg) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
@@ -133,15 +167,41 @@ class _EditProfilePageState extends State<EditProfilePage> {
       }
     }
 
+    // 封面同理：本机图先传成网络地址，失败就拦下并提示
+    final coverPicked = _coverPath;
+    var cover = coverPicked;
+    final needCoverUpload = coverPicked.isNotEmpty &&
+        !coverPicked.startsWith('http') &&
+        !coverPicked.startsWith('assets/');
+    if (needCoverUpload) {
+      if (!ImageUploadService.canUpload) {
+        cover = coverPicked;
+      } else {
+        final prepared = _pendingCover ?? await prepareImageForUpload(coverPicked);
+        final uploaded = prepared == null
+            ? await ImageUploadService.upload(coverPicked)
+            : await ImageUploadService.uploadBytes(prepared.bytes, mime: prepared.mime);
+        if (uploaded == null) {
+          if (!mounted) return;
+          setState(() => _busy = false);
+          _toast('封面没传上去：${ImageUploadService.lastError ?? '未知原因'}');
+          return;
+        }
+        cover = uploaded;
+      }
+    }
+
     await provider.user.saveProfile(
       nickname: _nicknameController.text,
       bio: _bioController.text,
       avatarPath: avatar,
+      coverPath: cover,
     );
     final synced = await provider.auth.updateRemoteProfile(
       nickname: _nicknameController.text.trim(),
       bio: _bioController.text.trim(),
       avatar: avatar.isEmpty || !avatar.startsWith('http') ? null : avatar,
+      cover: cover.startsWith('http') ? cover : (cover.isEmpty ? '' : null),
     );
 
     if (!mounted) return;
@@ -182,6 +242,71 @@ class _EditProfilePageState extends State<EditProfilePage> {
         child: ListView(
           padding: const EdgeInsets.all(AppSpacing.paddingPage),
           children: [
+            // 主页封面：整块可点，换一张图
+            GestureDetector(
+              onTap: _pickCover,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(14),
+                child: SizedBox(
+                  height: 118,
+                  width: double.infinity,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      if (_coverPath.isEmpty)
+                        const DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: [AppColors.primary, AppColors.primarySoft, AppColors.accentPurple],
+                            ),
+                          ),
+                        )
+                      else
+                        AppImage(path: _coverPath, fit: BoxFit.cover),
+                      const DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [Color(0x33000000), Color(0x66000000)],
+                          ),
+                        ),
+                      ),
+                      Center(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.35),
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (_pickingCover)
+                                const SizedBox(
+                                  width: 13,
+                                  height: 13,
+                                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                )
+                              else
+                                const Icon(Icons.photo_camera_outlined, size: 15, color: Colors.white),
+                              const SizedBox(width: 5),
+                              Text(
+                                _coverPath.isEmpty ? '设置主页封面' : '更换主页封面',
+                                style: const TextStyle(fontSize: 12, color: Colors.white),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
             Center(
               child: GestureDetector(
                 onTap: _pickAvatar,

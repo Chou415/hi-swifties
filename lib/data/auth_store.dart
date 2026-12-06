@@ -257,6 +257,7 @@ class AuthStore extends ChangeNotifier {
     String? nickname,
     String? bio,
     String? avatar,
+    String? cover,
   }) async {
     if (!ApiConfig.hasBackend) return false;
     final service = _remote;
@@ -266,6 +267,7 @@ class AuthStore extends ChangeNotifier {
         nickname: nickname,
         bio: bio,
         avatar: avatar,
+        cover: cover,
       );
       await _persistRemoteUser(_remoteUser);
       notifyListeners();

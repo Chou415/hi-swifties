@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../data/api_client.dart';
+
 /// 用当前网络的公网 IP 反查归属地，给个人主页显示真实「IP 属地」。
 ///
 /// 只取省/市级，不精确定位；结果缓存 24 小时，失败就沿用上次的值。
@@ -15,34 +17,59 @@ class IpLocation {
   /// 最近一次解析到的城市，空串表示还没拿到
   static String city = '';
 
+  /// 缓存 30 分钟：换个城市/换张卡，半小时内也会刷新，不用重启 App
+  static const Duration _ttl = Duration(minutes: 30);
+
   static Future<String> resolve({bool force = false}) async {
+    SharedPreferences? sp;
     try {
-      final sp = await SharedPreferences.getInstance();
+      sp = await SharedPreferences.getInstance();
       final saved = (sp.getString(_cityKey) ?? '').trim();
       final at = sp.getInt(_timeKey) ?? 0;
-      final fresh =
-          DateTime.now().millisecondsSinceEpoch - at < 24 * 3600 * 1000;
+      final fresh = DateTime.now().millisecondsSinceEpoch - at < _ttl.inMilliseconds;
       if (!force && saved.isNotEmpty && fresh) {
         city = saved;
         return city;
       }
+    } catch (_) {}
 
-      final res = await http.get(
-        Uri.parse('https://api.vore.top/api/IPdata'),
-        headers: const {'Accept': 'application/json'},
-      ).timeout(const Duration(seconds: 8));
+    var name = '';
 
-      final body = jsonDecode(utf8.decode(res.bodyBytes));
-      final name = _pick(body);
-      if (name.isNotEmpty) {
-        city = name;
-        await sp.setString(_cityKey, name);
-        await sp.setInt(_timeKey, DateTime.now().millisecondsSinceEpoch);
-      }
-    } catch (_) {
-      // 没网、被拦截、接口挂了都走这里：保留上次缓存
+    // 1) 优先走自家后端：它能看到真实客户端 IP，也避开了浏览器的跨域限制
+    if (ApiClient.instance.online) {
+      try {
+        final data = await ApiClient.instance.get('/api/ip');
+        final province = (data['province'] ?? '').toString().trim();
+        final c = (data['city'] ?? '').toString().trim();
+        name = _clean(province.isNotEmpty ? province : c);
+      } catch (_) {}
+    }
+
+    // 2) 后端没拿到就直连公共接口兜底
+    if (name.isEmpty) {
+      try {
+        final res = await http.get(
+          Uri.parse('https://api.vore.top/api/IPdata'),
+          headers: const {'Accept': 'application/json'},
+        ).timeout(const Duration(seconds: 8));
+        name = _pick(jsonDecode(utf8.decode(res.bodyBytes)));
+      } catch (_) {}
+    }
+
+    if (name.isNotEmpty && !_junk(name)) {
+      city = name;
+      try {
+        await sp?.setString(_cityKey, name);
+        await sp?.setInt(_timeKey, DateTime.now().millisecondsSinceEpoch);
+      } catch (_) {}
     }
     return city;
+  }
+
+  /// 有些接口在 4G / 内网下会吐「基站」「局域网」这类没意义的值，宁可显示 —
+  static bool _junk(String s) {
+    const bad = ['基站', '局域网', '内网', '本机', '未知', '保留'];
+    return bad.any((b) => s.contains(b));
   }
 
   /// 从接口返回里挑一个最合适的城市名，去掉「市/省」后缀

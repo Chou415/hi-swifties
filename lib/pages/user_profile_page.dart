@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../main.dart';
+import '../data/api_client.dart';
 import '../models/post.dart';
 import '../theme/app_colors.dart';
 import '../widgets/app_image.dart';
@@ -27,6 +28,33 @@ class UserProfilePage extends StatefulWidget {
 
 class _UserProfilePageState extends State<UserProfilePage> {
   bool _busy = false;
+  Map<String, dynamic> _remote = const {};
+  String _cover = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadUser();
+  }
+
+  /// 拉一次对方资料：封面、简介、粉丝数都在这儿，帖子列表里拿不到
+  Future<void> _loadUser() async {
+    if (!ApiClient.instance.online || widget.authorId.isEmpty) return;
+    try {
+      final data = await ApiClient.instance.get('/api/users/${widget.authorId}');
+      final user = data['user'];
+      if (!mounted || user is! Map) return;
+      setState(() {
+        _remote = Map<String, dynamic>.from(user);
+        _cover = (user['cover'] ?? '').toString().trim();
+      });
+    } catch (_) {}
+  }
+
+  String get _displayName {
+    final n = (_remote['nickname'] ?? '').toString().trim();
+    return n.isNotEmpty ? n : widget.authorName;
+  }
 
   Future<void> _toggleFollow() async {
     if (_busy) return;
@@ -65,66 +93,134 @@ class _UserProfilePageState extends State<UserProfilePage> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 20, 16, 40),
         children: [
-          Row(
-            children: [
-              ClipOval(
-                child: AppImage(
-                  path: avatar,
-                  width: 68,
-                  height: 68,
-                  fit: BoxFit.cover,
+          // 用户信息卡片：封面打底，头像压在下沿，下面接昵称/简介/数据
+          Container(
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.surface,
+              borderRadius: BorderRadius.circular(18),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  height: 104,
+                  width: double.infinity,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      if (_cover.isEmpty)
+                        const DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: AppColors.backgroundGradient,
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                            ),
+                          ),
+                        )
+                      else
+                        AppImage(path: _cover, fit: BoxFit.cover),
+                      if (_cover.isNotEmpty)
+                        const DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [Color(0x14000000), Color(0x66000000)],
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      widget.authorName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                        color: Theme.of(context).colorScheme.onSurface,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      '${posts.length} 条帖子',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: AppColors.textHint,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (!isMe)
-                GestureDetector(
-                  onTap: _busy ? null : _toggleFollow,
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: following ? Colors.white : AppColors.primary,
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(
-                        color: following ? AppColors.primarySoft : AppColors.primary,
-                      ),
-                    ),
-                    child: Text(
-                      following ? '已关注' : '关注',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: following ? AppColors.primary : Colors.white,
-                      ),
+                Transform.translate(
+                  offset: const Offset(0, -26),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 0, 14, 0),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(2),
+                          decoration: BoxDecoration(
+                            color: Theme.of(context).colorScheme.surface,
+                            shape: BoxShape.circle,
+                          ),
+                          child: ClipOval(
+                            child: AppImage(
+                              path: avatar,
+                              width: 58,
+                              height: 58,
+                              fit: BoxFit.cover,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.only(top: 6),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  _displayName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.w700,
+                                    color: Theme.of(context).colorScheme.onSurface,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  '${_remote['followers'] ?? 0} 粉丝 · ${posts.length} 条帖子',
+                                  style: const TextStyle(fontSize: 12, color: AppColors.textHint),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        if (!isMe)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: GestureDetector(
+                              onTap: _busy ? null : _toggleFollow,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+                                decoration: BoxDecoration(
+                                  color: following ? Theme.of(context).colorScheme.surface : AppColors.primary,
+                                  borderRadius: BorderRadius.circular(999),
+                                  border: Border.all(
+                                    color: following ? AppColors.primarySoft : AppColors.primary,
+                                  ),
+                                ),
+                                child: Text(
+                                  following ? '已关注' : '关注',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                    color: following ? AppColors.primary : Colors.white,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                   ),
                 ),
-            ],
+                if ((_remote['bio'] ?? '').toString().trim().isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+                    child: Text(
+                      '${_remote['bio']}',
+                      style: const TextStyle(fontSize: 12.5, height: 1.5, color: AppColors.textHint),
+                    ),
+                  ),
+              ],
+            ),
           ),
           const SizedBox(height: 22),
           Text(

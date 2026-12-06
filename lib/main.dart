@@ -142,6 +142,7 @@ class _BootstrapGateState extends State<BootstrapGate> {
             nickname: remoteUser.nickname,
             bio: remoteUser.bio,
             avatar: remoteUser.avatar,
+            cover: remoteUser.cover,
           );
         } catch (e) {
           debugPrint('[启动] 补齐服务端资料失败：$e');

@@ -152,6 +152,8 @@ class AuthUser {
   final String nickname;
   final String? bio;
   final String? avatar;
+  /// 个人主页封面图（http 地址，空表示用默认渐变）
+  final String? cover;
   /// 黄V资深创作者（站长审核通过）
   final bool creator;
   /// none / pending / approved / rejected
@@ -165,6 +167,7 @@ class AuthUser {
     required this.nickname,
     this.bio,
     this.avatar,
+    this.cover,
     this.creator = false,
     this.creatorStatus,
     this.followers = 0,
@@ -176,6 +179,7 @@ class AuthUser {
         nickname: json['nickname'] as String,
         bio: json['bio'] as String?,
         avatar: json['avatar'] as String?,
+        cover: json['cover'] as String?,
         creator: json['creator'] == true,
         creatorStatus: json['creatorStatus']?.toString(),
         followers: (json['followers'] as num?)?.toInt() ?? 0,
@@ -187,6 +191,7 @@ class AuthUser {
         'nickname': nickname,
         if (bio != null) 'bio': bio,
         if (avatar != null) 'avatar': avatar,
+        if (cover != null) 'cover': cover,
         'creator': creator,
         if (creatorStatus != null) 'creatorStatus': creatorStatus,
         'followers': followers,
@@ -340,12 +345,14 @@ class AuthRemoteService {
     String? nickname,
     String? bio,
     String? avatar,
+    String? cover,
   }) {
     return _guard(() async {
       final body = <String, dynamic>{
         if (nickname != null) 'nickname': nickname,
         if (bio != null) 'bio': bio,
         if (avatar != null) 'avatar': avatar,
+        if (cover != null) 'cover': cover,
       };
       final res = await _client
           .patch(

@@ -33,6 +33,7 @@ class UserStore extends ChangeNotifier {
   static const _kNickname = 'user_nickname';
   static const _kBio = 'user_bio';
   static const _kAvatar = 'user_avatar';
+  static const _kCover = 'user_cover';
   static const _kPoints = 'user_points';
   static const _kLogs = 'user_point_logs';
   static const _kSignDate = 'user_sign_date';
@@ -43,6 +44,8 @@ class UserStore extends ChangeNotifier {
   String nickname = '';
   String bio = '';
   String avatarPath = '';
+  /// 个人主页封面（http 或不填）
+  String coverPath = '';
   int points = 0;
   String lastSignDate = '';
   int totalViews = 0;
@@ -132,6 +135,7 @@ class UserStore extends ChangeNotifier {
     nickname = prefs.getString(_kNickname) ?? '';
     bio = prefs.getString(_kBio) ?? '';
     avatarPath = prefs.getString(_kAvatar) ?? '';
+    coverPath = prefs.getString(_kCover) ?? '';
     points = prefs.getInt(_kPoints) ?? 0;
     lastSignDate = prefs.getString(_kSignDate) ?? '';
     totalViews = prefs.getInt(_kTotalViews) ?? 0;
@@ -162,14 +166,17 @@ class UserStore extends ChangeNotifier {
     required String nickname,
     required String bio,
     required String avatarPath,
+    String? coverPath,
   }) async {
     this.nickname = nickname.trim();
     this.bio = bio.trim();
     this.avatarPath = avatarPath;
+    if (coverPath != null) this.coverPath = coverPath;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_kNickname, this.nickname);
     await prefs.setString(_kBio, this.bio);
     await prefs.setString(_kAvatar, this.avatarPath);
+    await prefs.setString(_kCover, this.coverPath);
     notifyListeners();
   }
 
@@ -178,6 +185,7 @@ class UserStore extends ChangeNotifier {
     String? nickname,
     String? bio,
     String? avatar,
+    String? cover,
   }) async {
     var changed = false;
     if (this.nickname.isEmpty && (nickname ?? '').trim().isNotEmpty) {
@@ -186,6 +194,11 @@ class UserStore extends ChangeNotifier {
     }
     if (this.bio.isEmpty && (bio ?? '').trim().isNotEmpty) {
       this.bio = bio!.trim();
+      changed = true;
+    }
+    final remoteCover = (cover ?? '').trim();
+    if (remoteCover.startsWith('http') && coverPath.isEmpty) {
+      coverPath = remoteCover;
       changed = true;
     }
     final remoteAvatar = (avatar ?? '').trim();

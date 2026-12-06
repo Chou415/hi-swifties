@@ -1,0 +1,208 @@
+// Antideploy / 常驻 Node 服务入口。
+// 把 Node 原生请求适配成 Web Request，交给与 Netlify 同一份路由逻辑处理。
+// 同进程顺带托管 Flutter Web（PWA）产物：页面与接口同源，Web 端 `Uri.base.origin` 直接指回自己。
+
+import http from "node:http";
+import fs from "node:fs";
+import path from "node:path";
+import zlib from "node:zlib";
+import { Readable } from "node:stream";
+import { fileURLToPath } from "node:url";
+import { createHandler } from "./core.js";
+
+// 存储方式二选一：
+//   STORAGE=local  -> 写本机磁盘（自托管，配 DATA_DIR）
+//   其它/不填       -> 写 GitHub 私有仓库（Antideploy 这类无持久磁盘的托管）
+const USE_LOCAL = String(process.env.STORAGE || "").toLowerCase() === "local";
+const store = USE_LOCAL
+  ? await import("./local-store.js")
+  : await import("./github-store.js");
+
+const handler = createHandler(store);
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const PUBLIC_DIR = path.join(HERE, "public");
+
+// 这些前缀归后端接口，静态托管让路
+const API_PREFIXES = ["/api", "/auth", "/admin", "/uploads/", "/v/", "/health"];
+
+const MIME = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "application/javascript; charset=utf-8",
+  ".mjs": "application/javascript; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".webmanifest": "application/manifest+json; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".wasm": "application/wasm",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".svg": "image/svg+xml",
+  ".ico": "image/x-icon",
+  ".ttf": "font/ttf",
+  ".otf": "font/otf",
+  ".woff": "font/woff",
+  ".woff2": "font/woff2",
+  ".bin": "application/octet-stream",
+  ".map": "application/json; charset=utf-8",
+  ".txt": "text/plain; charset=utf-8",
+};
+
+const GZIP_TYPES = new Set([
+  "text/html; charset=utf-8",
+  "application/javascript; charset=utf-8",
+  "application/json; charset=utf-8",
+  "application/manifest+json; charset=utf-8",
+  "text/css; charset=utf-8",
+  "application/wasm",
+  "image/svg+xml",
+  "text/plain; charset=utf-8",
+]);
+
+// 压缩结果缓存，避免每次请求都压 3MB 的 main.dart.js
+const gzipCache = new Map();
+const GZIP_CACHE_MAX = 24;
+
+function isApiPath(pathname) {
+  return API_PREFIXES.some((p) => pathname === p || pathname.startsWith(p));
+}
+
+function contentType(file) {
+  return MIME[path.extname(file).toLowerCase()] || "application/octet-stream";
+}
+
+function cacheControl(file) {
+  const base = path.basename(file);
+  if (base === "index.html" || base === "flutter_bootstrap.js" || base === "version.json" || base === "flutter_service_worker.js") {
+    return "no-cache, must-revalidate";
+  }
+  return "public, max-age=86400, must-revalidate";
+}
+
+function sendFile(req, res, file, statusCode = 200) {
+  const type = contentType(file);
+  const stat = fs.statSync(file);
+  const etag = `W/"${stat.size.toString(16)}-${Math.floor(stat.mtimeMs).toString(16)}"`;
+
+  const headers = {
+    "Content-Type": type,
+    "Cache-Control": cacheControl(file),
+    ETag: etag,
+    "Last-Modified": stat.mtime.toUTCString(),
+    "Access-Control-Allow-Origin": "*",
+  };
+
+  if (req.headers["if-none-match"] === etag) {
+    res.writeHead(304, headers);
+    res.end();
+    return;
+  }
+
+  const wantsGzip = /\bgzip\b/.test(String(req.headers["accept-encoding"] || "")) && GZIP_TYPES.has(type) && stat.size > 1024;
+  const isHead = (req.method || "GET") === "HEAD";
+
+  if (!wantsGzip) {
+    headers["Content-Length"] = stat.size;
+    res.writeHead(statusCode, headers);
+    if (isHead) {
+      res.end();
+      return;
+    }
+    fs.createReadStream(file).pipe(res);
+    return;
+  }
+
+  const key = `${file}:${stat.size}:${Math.floor(stat.mtimeMs)}`;
+  let buf = gzipCache.get(key);
+  if (!buf) {
+    buf = zlib.gzipSync(fs.readFileSync(file), { level: 6 });
+    if (gzipCache.size >= GZIP_CACHE_MAX) gzipCache.delete(gzipCache.keys().next().value);
+    gzipCache.set(key, buf);
+  }
+  headers["Content-Encoding"] = "gzip";
+  headers["Vary"] = "Accept-Encoding";
+  headers["Content-Length"] = buf.length;
+  res.writeHead(statusCode, headers);
+  if (isHead) {
+    res.end();
+    return;
+  }
+  res.end(buf);
+}
+
+// 命中原文件就发；没有扩展名的路径回落 index.html（交给前端路由）
+function tryServeStatic(req, res, pathname) {
+  let rel;
+  try {
+    rel = decodeURIComponent(pathname);
+  } catch {
+    return false;
+  }
+  if (rel === "/" || rel === "") rel = "/index.html";
+
+  const target = path.join(PUBLIC_DIR, path.normalize(rel));
+  if (!target.startsWith(PUBLIC_DIR)) return false;
+
+  let file = target;
+  if (!fs.existsSync(file) || !fs.statSync(file).isFile()) {
+    if (path.extname(rel)) return false;
+    file = path.join(PUBLIC_DIR, "index.html");
+    if (!fs.existsSync(file)) return false;
+  }
+
+  sendFile(req, res, file);
+  return true;
+}
+
+// 平台注入的 PORT 可能是纯端口号，也可能是 host:port；取最后一段并容错 NaN。
+function resolvePort(raw) {
+  const n = Number(String(raw || "").split(":").pop());
+  return Number.isFinite(n) && n > 0 ? n : 10000;
+}
+const PORT = resolvePort(process.env.PORT);
+console.log(`[start] PORT=${process.env.PORT ?? "(unset)"} listen=${PORT}`);
+console.log(`[start] 静态目录 ${PUBLIC_DIR} ${fs.existsSync(PUBLIC_DIR) ? "(已就绪)" : "(缺失，仅接口模式)"}`);
+
+const server = http.createServer(async (req, res) => {
+  const pathname = String(req.url || "/").split("?")[0];
+
+  // 页面与静态资源优先；接口路径继续走业务路由
+  if (!isApiPath(pathname) && (req.method === "GET" || req.method === "HEAD")) {
+    try {
+      if (tryServeStatic(req, res, pathname)) return;
+    } catch (e) {
+      console.error("[static] 读取失败：", e);
+    }
+  }
+
+  const chunks = [];
+  for await (const c of req) chunks.push(c);
+  const body = Buffer.concat(chunks);
+
+  const request = new Request(`http://${req.headers.host || "localhost"}${req.url}`, {
+    method: req.method || "GET",
+    headers: req.headers,
+    body: ["GET", "HEAD"].includes(req.method || "GET") ? undefined : body,
+  });
+
+  try {
+    const response = await handler.handle(request);
+    res.statusCode = response.status;
+    response.headers.forEach((value, key) => res.setHeader(key, value));
+    // 视频这类大响应直接流式转发；攒成整块再发会让播放器一直等首帧
+    if (response.body) {
+      Readable.fromWeb(response.body).pipe(res);
+    } else {
+      res.end();
+    }
+  } catch (e) {
+    console.error("[server] 未处理异常：", e);
+    res.writeHead(500, { "Content-Type": "application/json; charset=utf-8" });
+    res.end(JSON.stringify({ message: "服务异常，请稍后再试" }));
+  }
+});
+
+server.listen(PORT, "0.0.0.0", () => {
+  console.log(`Hi, Swifties API → http://0.0.0.0:${PORT}`);
+});

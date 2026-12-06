@@ -34,9 +34,13 @@ class AppImage extends StatelessWidget {
   /// 按控件显示尺寸解码，别让 1080×1920 的原图在 40px 的头像位上占内存。
   int? _cacheWidth(BuildContext context) {
     final w = width;
-    if (w == null || w <= 0) return null;
+    // width 可能是 double.infinity（放在 Expanded / 铺满父级的场景），
+    // 直接 (inf * dpr).round() 会抛 "Infinity or NaN toInt"，整个页面就变错误页。
+    if (w == null || w <= 0 || !w.isFinite) return null;
     final dpr = MediaQuery.maybeOf(context)?.devicePixelRatio ?? 2.0;
-    final px = (w * dpr).round();
+    final raw = w * dpr;
+    if (!raw.isFinite || raw <= 0) return null;
+    final px = raw.round();
     if (px >= 1080) return null; // 大图交给系统按需处理
     return px < 48 ? 48 : px;
   }

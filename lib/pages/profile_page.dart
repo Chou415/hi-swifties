@@ -63,7 +63,8 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   Future<void> _loadIpCity() async {
-    final city = await IpLocation.resolve();
+    // 每次进「我的」都强制刷一次，换城市/切网络后不用等缓存过期
+    final city = await IpLocation.resolve(force: true);
     if (mounted && city.isNotEmpty) setState(() => _ipCity = city);
   }
 
@@ -107,6 +108,9 @@ class _ProfilePageState extends State<ProfilePage> {
               : (remote?.nickname ?? account?.nickname ?? ''),
           initialBio: user.bio.isNotEmpty ? user.bio : (remote?.bio ?? ''),
           initialAvatar: _preferredAvatar(user.avatarPath, remote?.avatar),
+          initialCover: user.coverPath.isNotEmpty
+              ? user.coverPath
+              : ((remote?.cover ?? '').trim()),
           email: account?.email ?? remote?.email,
         ),
       ),
@@ -149,6 +153,10 @@ class _ProfilePageState extends State<ProfilePage> {
         ? myMedia
         : (_contentTab == 1 ? myVideos : myPosts);
 
+    final coverUrl = user.coverPath.isNotEmpty
+        ? user.coverPath
+        : ((remote?.cover ?? '').trim());
+
     return Scaffold(
       backgroundColor: AppColors.pageBg,
       body: SafeArea(
@@ -158,9 +166,19 @@ class _ProfilePageState extends State<ProfilePage> {
           children: [
             // ——— 头图 + 资料（小红书式：大图打底、白色文字、数据一排）———
             Container(
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
+                // 有封面就铺图，再压一层暗渐变保证白字可读；没封面沿用原来的粉紫渐变
+                image: coverUrl.isEmpty
+                    ? null
+                    : DecorationImage(
+                        image: NetworkImage(coverUrl),
+                        fit: BoxFit.cover,
+                        onError: (_, __) {},
+                      ),
                 gradient: LinearGradient(
-                  colors: AppColors.backgroundGradient,
+                  colors: coverUrl.isEmpty
+                      ? AppColors.backgroundGradient
+                      : const [Color(0x33000000), Color(0x8C000000)],
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                 ),
