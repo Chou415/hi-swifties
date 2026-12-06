@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 
 import '../services/diag_log.dart';
 import '../services/image_mime.dart';
+import '../services/image_prep.dart';
 import 'api_client.dart';
 import 'auth_api.dart';
 import 'local_bytes_web.dart' if (dart.library.io) 'local_bytes_io.dart';
@@ -54,6 +55,13 @@ class ImageUploadService {
     if ((ApiClient.instance.token ?? '').isEmpty) {
       lastError = '登录状态已失效，请重新登录';
       return null;
+    }
+
+    // 先规整：Web 端 blob 本来读不到字节，这里顺带把大图缩到 1.2MB 以内，
+    // iPhone 直出的几 MB 原图不用整张往上怼，弱网快很多。
+    final prepared = await prepareImageForUpload(path);
+    if (prepared != null && prepared.bytes.isNotEmpty) {
+      return uploadBytes(prepared.bytes, mime: prepared.mime);
     }
 
     final bytes = await readLocalBytes(path, maxBytes: maxBytes);

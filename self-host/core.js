@@ -1266,6 +1266,72 @@ async function route(req) {
     return json(200, { url: `/v/${id}.${ext}`, size: bytes.length, channel: "chunked" });
   }
 
+  // ——— 视频分片直传：网页端（尤其 iOS Safari）按 8MB 一片往上送 ———
+  // 手机上一次把 60MB 塞进一个请求最容易断，断了要从头来；
+  // 分成若干片，每片独立成败，进度也真实。老客户端仍可用上面的整段接口。
+  if (route === "/api/video/upload/init" && req.method === "POST") {
+    const viewer = currentUser(req);
+    if (!viewer) return json(401, { message: "先登录再上传视频" });
+    const body = await readBody(req);
+    const size = Number(body.size || 0);
+    if (!size) return json(400, { message: "没收到视频大小" });
+    if (size > MAX_VIDEO_TOTAL) {
+      return json(413, {
+        message: "这条视频超过 60MB，用剪映压到 720p 或剪短一点再传",
+        tooLarge: true,
+        maxBytes: MAX_VIDEO_TOTAL,
+      });
+    }
+    const partSize = VIDEO_PART_SIZE;
+    const parts = Math.ceil(size / partSize);
+    if (parts > 64) return json(400, { message: "分片太多，换个更短的视频" });
+    const uploadId = uid();
+    return json(200, { uploadId, partSize, parts, maxBytes: MAX_VIDEO_TOTAL });
+  }
+
+  if (route === "/api/video/upload/part" && req.method === "POST") {
+    const viewer = currentUser(req);
+    if (!viewer) return json(401, { message: "先登录再上传视频" });
+    const q = new URL(req.url, "http://localhost").searchParams;
+    const u = String(q.get("u") || "");
+    const idx = Number(q.get("i"));
+    if (!/^[0-9a-f-]{20,40}$/i.test(u)) return json(400, { message: "上传编号不对" });
+    if (!Number.isInteger(idx) || idx < 0 || idx > 63) return json(400, { message: "分片序号不对" });
+    let bytes;
+    try {
+      bytes = new Uint8Array(await req.arrayBuffer());
+    } catch {
+      return json(400, { message: "没收完这一段，重传这片" });
+    }
+    if (!bytes.length) return json(400, { message: "这片是空的，重传这片" });
+    if (bytes.length > VIDEO_PART_SIZE) return json(413, { message: "单片超过 8MB，分小一点" });
+    await storage.set(`videos/${u}/part-${idx}`, bytesToBase64(bytes));
+    return json(200, { ok: true, index: idx, size: bytes.length });
+  }
+
+  if (route === "/api/video/upload/finish" && req.method === "POST") {
+    const viewer = currentUser(req);
+    if (!viewer) return json(401, { message: "先登录再上传视频" });
+    const body = await readBody(req);
+    const u = String(body.u || "");
+    const size = Number(body.size || 0);
+    const mime = String(body.mime || "video/mp4").toLowerCase();
+    if (!/^[0-9a-f-]{20,40}$/i.test(u)) return json(400, { message: "上传编号不对" });
+    if (!size) return json(400, { message: "缺少视频大小" });
+    const partSize = VIDEO_PART_SIZE;
+    const parts = Math.ceil(size / partSize);
+    // 抽查首片和末片真正落盘了，避免拼出半截视频
+    const first = await loadBlob(storage, `videos/${u}/part-0`);
+    const last = await loadBlob(storage, `videos/${u}/part-${parts - 1}`);
+    if (!first || !last) return json(400, { message: "分片不全，重新上传这条视频" });
+    const ext = mime.includes("webm") ? "webm" : mime.includes("quicktime") ? "mov" : "mp4";
+    await storage.set(
+      `videos/${u}/meta`,
+      JSON.stringify({ size, parts, mime: `video/${ext === "mov" ? "quicktime" : ext}`, ext }),
+    );
+    return json(200, { url: `/v/${u}.${ext}`, size, parts, channel: "chunked-direct" });
+  }
+
   // ——— 视频直链：支持 Range，并且是边读边发（不再攒满整个文件才吐字节）———
   {
     const m = route.match(/^\/v\/([^/]+)\.(mp4|webm|mov|apk)$/);

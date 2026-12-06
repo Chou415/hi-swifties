@@ -9,6 +9,7 @@ import 'package:image_picker/image_picker.dart' show XFile;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'auth_api.dart';
+import 'video_chunk_web.dart' if (dart.library.io) 'video_chunk_io.dart' as chunk;
 
 /// 视频上传失败时抛这个，message 直接给用户看。
 class VideoUploadException implements Exception {
@@ -44,8 +45,29 @@ class VideoUploader {
       throw VideoUploadException('App 没连上服务器，先检查网络');
     }
 
-    // 网页版（iOS 加到主屏幕、电脑浏览器）拿不到真实文件路径，
-    // 相册选中的其实是一个 blob: URL，只能整段读进内存。
+    // 网页版（iOS 加到主屏幕、电脑浏览器）：先把 Blob 切片逐片上传。
+    // 切片能避开「整条视频读进内存」和「一次 60MB 断掉从头来」两个坑，
+    // 服务端没有分片接口时才回退到下面的整段上传。
+    if (kIsWeb) {
+      try {
+        final uploaded = await chunk.uploadInChunks(
+          blobUrl: path,
+          apiBase: ApiConfig.baseUrl,
+          token: authToken,
+          contentType: _mimeOf(path),
+          onProgress: onProgress,
+        );
+        if (uploaded != null && uploaded.isNotEmpty) {
+          onProgress?.call(1);
+          return uploaded;
+        }
+      } on Exception catch (e) {
+        throw VideoUploadException(
+          e.toString().replaceFirst('Exception: ', ''),
+        );
+      }
+    }
+
     Uint8List? bytes;
     int size;
     if (kIsWeb) {
