@@ -10,7 +10,8 @@ on:
         required: false
         default: ''
   push:
-    branches: [main, master]
+    # ios-* 分支也触发：修 iOS 问题时推分支即可出包，不必再手动点 Run workflow
+    branches: [main, master, 'ios-**']
 
 jobs:
   build-ipa:
