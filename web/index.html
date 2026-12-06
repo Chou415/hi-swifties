@@ -21,6 +21,9 @@
   <title>Hi, Swifties</title>
   <link rel="manifest" href="manifest.json">
 
+  <!-- 先把入口脚本排进下载队列，别等 bootstrap 解析完才发现要它 -->
+  <link rel="preload" href="main.dart.js" as="script" crossorigin>
+
   <style>
     html, body {
       margin: 0;
@@ -91,6 +94,14 @@
     })();
   </script>
   <script src="flutter_bootstrap.js" async></script>
+  <script>
+    // 自己接管缓存：引擎与字体落盘，第二次打开不再重下 7 MB
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('sw.js').catch(function () {});
+      });
+    }
+  </script>
   <script>
     (function () {
       var done = false;
