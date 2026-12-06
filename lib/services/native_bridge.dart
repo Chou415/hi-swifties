@@ -3,6 +3,22 @@ import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'diag_log.dart';
+
+/// 选图结果：要么拿到路径，要么带一句能直接显示给用户的原因。
+///
+/// 之前的实现把所有异常都吞成 null，iOS 上表现为「点了头像没反应」，
+/// 完全无法定位是取消、没权限还是插件没装上。
+class ImagePickResult {
+  final String? path;
+  final String? error;
+
+  const ImagePickResult.ok(this.path) : error = null;
+  const ImagePickResult.fail(this.error) : path = null;
+
+  bool get ok => path != null;
+}
+
 /// 与原生交互的轻量通道：相册选图、打开外部链接。
 /// Android 走自研 MethodChannel；iOS 没有对应实现，回落到官方插件。
 class NativeBridge {
@@ -12,27 +28,75 @@ class NativeBridge {
 
   /// 从系统相册选择一张图片，返回本地路径；取消返回 null。
   static Future<String?> pickImage() async {
-    // Web 和 iOS 都没有 hi_swifties/native 的原生实现，直接用 image_picker
-    // （Web 上 image_picker_for_web 返回 blob: URL，可直接用 Image.network 渲染）
-    if (kIsWeb || defaultTargetPlatform == TargetPlatform.iOS) {
-      try {
-        final file = await ImagePicker().pickImage(
-          source: ImageSource.gallery,
-          maxWidth: 1600,
-          maxHeight: 1600,
-          imageQuality: 82,
-        );
-        return file?.path;
-      } catch (_) {
-        return null;
-      }
-    }
+    final r = await pickImageResult();
+    return r.path;
+  }
+
+  /// 带原因的选图，界面据此给出具体提示而不是「没反应」。
+  static Future<ImagePickResult> pickImageResult() async {
+    // Web 没有原生通道，只能走 image_picker（返回 blob: URL）
+    if (kIsWeb) return _pickWithPlugin();
+
+    // Android 是老的自研通道；iOS 现在也补上了原生实现，
+    // 通道不可用时（旧包、插件没注册）再退回 image_picker。
     try {
-      return await _channel.invokeMethod<String>('pickImage');
-    } on PlatformException {
-      return null;
+      final path = await _channel.invokeMethod<String>('pickImage');
+      if (path == null || path.isEmpty) {
+        DiagLog.add('pick', '原生通道返回空路径（可能取消）');
+        return const ImagePickResult.fail('已取消选图');
+      }
+      DiagLog.add('pick', '原生通道选图成功');
+      return ImagePickResult.ok(path);
+    } on PlatformException catch (e) {
+      final c = e.code.toLowerCase();
+      DiagLog.add('pick', '通道报错 ${e.code}：${e.message ?? ''}');
+      if (c.contains('denied') || c.contains('access')) {
+        return const ImagePickResult.fail('没有相册权限，去「设置 → Hi, Swifties → 照片」里允许访问');
+      }
+      if (c.contains('already_active') || c.contains('multiple_request')) {
+        return const ImagePickResult.fail('相册还没关掉，稍等一下再点');
+      }
+      if (defaultTargetPlatform != TargetPlatform.iOS) {
+        return ImagePickResult.fail('打开相册失败（${e.code}）');
+      }
+      // iOS 上通道报错时还可以用插件兜底
+      return _pickWithPlugin();
     } on MissingPluginException {
-      return null;
+      DiagLog.add('pick', '通道未实现：MissingPluginException');
+      if (defaultTargetPlatform == TargetPlatform.iOS) return _pickWithPlugin();
+      return const ImagePickResult.fail('选图组件未就绪');
+    }
+  }
+
+  static Future<ImagePickResult> _pickWithPlugin() async {
+    try {
+      final file = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1600,
+        maxHeight: 1600,
+        imageQuality: 82,
+        // iOS 上为 true 会去要「完整相册访问」权限，被拒就直接失败；
+        // 只要图不要 EXIF 时关掉，PHPicker 不需要相册权限也能选。
+        requestFullMetadata: false,
+      );
+      if (file == null) return const ImagePickResult.fail('已取消选图');
+      if (file.path.trim().isEmpty) {
+        return const ImagePickResult.fail('系统返回的图片路径是空的');
+      }
+      return ImagePickResult.ok(file.path);
+    } on PlatformException catch (e) {
+      debugPrint('[pick] 插件选图失败：${e.code} ${e.message}');
+      final c = e.code.toLowerCase();
+      if (c.contains('denied') || c.contains('access')) {
+        return const ImagePickResult.fail('没有相册权限，去「设置 → Hi, Swifties → 照片」里允许访问');
+      }
+      return ImagePickResult.fail('打开相册失败（${e.code}）');
+    } on MissingPluginException {
+      debugPrint('[pick] image_picker 没注册上（插件未就绪）');
+      return const ImagePickResult.fail('选图组件未就绪，请重启 App；还不行就重装一次');
+    } catch (e) {
+      debugPrint('[pick] 选图异常：$e');
+      return ImagePickResult.fail('选图异常：$e');
     }
   }
 

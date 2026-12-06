@@ -29,6 +29,16 @@ class PostStore extends ChangeNotifier {
   bool _remote = false;
   String? _lastError;
 
+  /// 最近一次点赞/收藏失败的原因，页面取走后清理
+  String? _actionError;
+  String? takeActionError() {
+    final e = _actionError;
+    _actionError = null;
+    return e;
+  }
+
+  bool get _loggedIn => (ApiClient.instance.token ?? '').isNotEmpty;
+
   /// 帖子列表刷新后回传各帖评论数，供 CommentStore 展示
   void Function(Map<String, int> totals)? onCommentTotals;
 
@@ -183,6 +193,11 @@ class PostStore extends ChangeNotifier {
   /// 在线模式先本地翻转（乐观更新）再对齐服务端，失败自动回滚。
   Future<bool> toggleLike(String postId) async {
     if (ApiConfig.hasBackend) {
+      if (!_loggedIn) {
+        _actionError = '先登录再点赞';
+        notifyListeners();
+        return isLiked(postId);
+      }
       final wasLiked = _liked.contains(postId);
       final beforeCount = _likes[postId];
 
@@ -218,6 +233,7 @@ class PostStore extends ChangeNotifier {
         }
         if (beforeCount != null) _likes[postId] = beforeCount;
         _lastError = e.message;
+        _actionError = e.message;
         notifyListeners();
         return wasLiked;
       }
@@ -234,6 +250,11 @@ class PostStore extends ChangeNotifier {
   /// 在线模式同样先乐观更新，失败回滚。
   Future<bool> toggleBookmark(String postId) async {
     if (ApiConfig.hasBackend) {
+      if (!_loggedIn) {
+        _actionError = '先登录再收藏';
+        notifyListeners();
+        return isBookmarked(postId);
+      }
       final wasMarked = _bookmarked.contains(postId);
       final beforeCount = _bookmarks[postId];
 
@@ -268,6 +289,7 @@ class PostStore extends ChangeNotifier {
         }
         if (beforeCount != null) _bookmarks[postId] = beforeCount;
         _lastError = e.message;
+        _actionError = e.message;
         notifyListeners();
         return wasMarked;
       }

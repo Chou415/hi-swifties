@@ -31,9 +31,21 @@ class AppImage extends StatelessWidget {
     );
   }
 
+  /// 按控件显示尺寸解码，别让 1080×1920 的原图在 40px 的头像位上占内存。
+  int? _cacheWidth(BuildContext context) {
+    final w = width;
+    if (w == null || w <= 0) return null;
+    final dpr = MediaQuery.maybeOf(context)?.devicePixelRatio ?? 2.0;
+    final px = (w * dpr).round();
+    if (px >= 1080) return null; // 大图交给系统按需处理
+    return px < 48 ? 48 : px;
+  }
+
   Widget _build(BuildContext context) {
     final p = path;
     if (p == null || p.trim().isEmpty) return _placeholder(context);
+    // blob: 是 Web 选图后的临时 URL，别叠加解码尺寸，避免个别浏览器解码失败
+    final cw = p.startsWith('blob:') ? null : _cacheWidth(context);
 
     if (p.startsWith('http')) {
       return Image.network(
@@ -41,6 +53,7 @@ class AppImage extends StatelessWidget {
         width: width,
         height: height,
         fit: fit,
+        cacheWidth: cw,
         errorBuilder: (_, __, ___) => _placeholder(context),
       );
     }
@@ -58,6 +71,7 @@ class AppImage extends StatelessWidget {
       width: width,
       height: height,
       fit: fit,
+      cacheWidth: cw,
       onError: () => _placeholder(context),
     );
     return local ?? _placeholder(context);

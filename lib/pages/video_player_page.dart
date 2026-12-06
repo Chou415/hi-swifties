@@ -1,8 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
 import '../data/video_resume.dart';
+import '../main.dart';
 import '../models/video_item.dart';
+import '../services/video_share.dart';
+import '../theme/app_colors.dart';
+import '../widgets/video_comments_sheet.dart';
+import 'user_profile_page.dart';
 import '../services/native_bridge.dart';
 import '../widgets/app_image.dart';
 
@@ -19,7 +26,14 @@ import '../widgets/app_image.dart';
 class VideoPlayerPage extends StatefulWidget {
   final VideoItem video;
 
-  const VideoPlayerPage({super.key, required this.video});
+  /// 一进来就弹出评论区（视频流里点「评论」时用），视频同时自动播放
+  final bool startWithComments;
+
+  const VideoPlayerPage({
+    super.key,
+    required this.video,
+    this.startWithComments = false,
+  });
 
   @override
   State<VideoPlayerPage> createState() => _VideoPlayerPageState();
@@ -29,6 +43,10 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
   VideoPlayerController? _controller;
   bool _loading = true;
   String? _error;
+
+  /// 初始化看门狗：网络卡住时别让转圈一直转下去
+  Timer? _watchdog;
+  static const Duration _initTimeout = Duration(seconds: 20);
 
   /// 控制条是否显隐（单击画面切换）
   bool _showControls = true;
@@ -57,8 +75,18 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
     _controller = controller;
     controller.addListener(_onTick);
 
+    _watchdog?.cancel();
+    _watchdog = Timer(_initTimeout, () {
+      if (!mounted || !_loading) return;
+      setState(() {
+        _loading = false;
+        _error = '视频加载超过 20 秒还没出画面。可能是网络太慢，或者这个文件太大，换 Wi-Fi 再试一次。';
+      });
+    });
+
     try {
       await controller.initialize();
+      _watchdog?.cancel();
       if (!mounted) return;
 
       // 续播：上次看到哪接着播
@@ -72,13 +100,38 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
       await controller.setPlaybackSpeed(_baseSpeed);
       await controller.play();
       setState(() => _loading = false);
+      if (widget.startWithComments) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _openComments();
+        });
+      }
     } catch (_) {
+      _watchdog?.cancel();
       if (!mounted) return;
       setState(() {
         _loading = false;
         _error = '这条视频暂时放不出来，可能是地址失效或者格式不支持';
       });
     }
+  }
+
+  /// 手动重来一次：把旧 controller 丢掉，重新拉流
+  Future<void> _retry() async {
+    _watchdog?.cancel();
+    final old = _controller;
+    _controller = null;
+    if (old != null) {
+      old.removeListener(_onTick);
+      try {
+        await old.dispose();
+      } catch (_) {}
+    }
+    if (!mounted) return;
+    setState(() {
+      _error = null;
+      _loading = true;
+    });
+    await _init();
   }
 
   void _onTick() {
@@ -98,6 +151,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
 
   @override
   void dispose() {
+    _watchdog?.cancel();
     final c = _controller;
     if (c != null && c.value.isInitialized) {
       final dur = c.value.duration;
@@ -153,8 +207,39 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
     }
   }
 
+  void _openComments() {
+    // 看评论时视频不用停，边看边播
+    final c = _controller;
+    if (c != null && c.value.isInitialized && !c.value.isPlaying) {
+      if (c.value.position >= c.value.duration) c.seekTo(Duration.zero);
+      c.play();
+    }
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => VideoCommentsSheet(video: widget.video),
+    ).then((_) {
+      if (!mounted) return;
+      setState(() {});
+      final cc = _controller;
+      if (cc != null && cc.value.isInitialized && !cc.value.isPlaying) {
+        cc.play();
+      }
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
+    final provider = ListenableProvider.of(context);
+    final videos = provider.videos;
+    final liked = videos.isLiked(widget.video.id);
+    final bookmarked = videos.isBookmarked(widget.video.id);
+    final likeCount = videos.likeCountOf(widget.video);
+    final loadedComments =
+        provider.comments.countForPost('video:${widget.video.id}');
+    final commentCount =
+        loadedComments > 0 ? loadedComments : widget.video.commentCount;
     final c = _controller;
     final inited = c != null && c.value.isInitialized;
 
@@ -254,14 +339,27 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
               ),
 
               if (_loading)
-                const Center(
-                  child: SizedBox(
-                    width: 34,
-                    height: 34,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2.4,
-                      valueColor: AlwaysStoppedAnimation(Colors.white70),
-                    ),
+                Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const SizedBox(
+                        width: 34,
+                        height: 34,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.4,
+                          valueColor: AlwaysStoppedAnimation(Colors.white70),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Text(
+                        '正在加载…大文件走 Wi-Fi 会快一点',
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: .62),
+                          fontSize: 12.5,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
 
@@ -282,10 +380,20 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
                               color: Colors.white70, fontSize: 14, height: 1.7),
                         ),
                         const SizedBox(height: 18),
+                        FilledButton(
+                          onPressed: _retry,
+                          style: FilledButton.styleFrom(
+                            backgroundColor: Colors.white,
+                            foregroundColor: Colors.black87,
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 22, vertical: 10),
+                          ),
+                          child: const Text('重新加载'),
+                        ),
                         TextButton(
                           onPressed: () => NativeBridge.openUrl(widget.video.url),
                           child: const Text('用浏览器打开',
-                              style: TextStyle(color: Colors.white)),
+                              style: TextStyle(color: Colors.white70)),
                         ),
                       ],
                     ),
@@ -328,6 +436,146 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
                         ),
                       ],
                     ),
+                  ),
+                ),
+
+              // 左下作者：点头像/昵称进 TA 的主页
+              if (inited && _showControls)
+                Positioned(
+                  left: 12,
+                  bottom: 74,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => UserProfilePage(
+                          authorId: widget.video.authorId,
+                          authorName: widget.video.authorName,
+                          avatar: widget.video.authorAvatar,
+                        ),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        ClipOval(
+                          child: widget.video.authorAvatar.trim().isEmpty
+                              ? Container(
+                                  width: 34,
+                                  height: 34,
+                                  color: Colors.white24,
+                                  alignment: Alignment.center,
+                                  child: Text(
+                                    widget.video.authorName.isNotEmpty
+                                        ? widget.video.authorName.substring(0, 1)
+                                        : 'S',
+                                    style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w700),
+                                  ),
+                                )
+                              : AppImage(
+                                  path: widget.video.authorAvatar,
+                                  width: 34,
+                                  height: 34,
+                                ),
+                        ),
+                        const SizedBox(width: 8),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              '@${widget.video.authorName}',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
+                                shadows: [
+                                  Shadow(blurRadius: 3, color: Colors.black54)
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            const Text(
+                              '看 TA 的主页',
+                              style: TextStyle(
+                                color: Colors.white60,
+                                fontSize: 10.5,
+                                shadows: [
+                                  Shadow(blurRadius: 3, color: Colors.black54)
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+
+              // 右侧互动条：点赞 / 评论 / 收藏 / 分享
+              if (inited && _showControls)
+                Positioned(
+                  right: 6,
+                  bottom: 78,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _ActButton(
+                        icon: liked ? Icons.favorite : Icons.favorite_border,
+                        color: liked ? const Color(0xFFFF4D67) : Colors.white,
+                        label: '$likeCount',
+                        onTap: () async {
+                          final on = await videos.toggleLike(widget.video.id);
+                          final err = videos.lastError;
+                          if (!mounted) return;
+                          if (err != null && err.isNotEmpty) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text(err)),
+                            );
+                          } else if (on) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                  content: Text('已点赞'),
+                                  duration: Duration(seconds: 1)),
+                            );
+                          }
+                        },
+                      ),
+                      const SizedBox(height: 18),
+                      _ActButton(
+                        icon: Icons.chat_bubble_outline,
+                        label: '$commentCount',
+                        onTap: _openComments,
+                      ),
+                      const SizedBox(height: 18),
+                      _ActButton(
+                        icon: bookmarked ? Icons.star : Icons.star_border,
+                        color: bookmarked ? AppColors.gold : Colors.white,
+                        label: '收藏',
+                        onTap: () async {
+                          final on = await videos.toggleBookmark(widget.video.id);
+                          final err = videos.lastError;
+                          if (!mounted) return;
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(err != null && err.isNotEmpty
+                                  ? err
+                                  : (on ? '已收藏' : '已取消收藏')),
+                              duration: const Duration(seconds: 1),
+                            ),
+                          );
+                        },
+                      ),
+                      const SizedBox(height: 18),
+                      _ActButton(
+                        icon: Icons.ios_share,
+                        label: '分享',
+                        onTap: () => shareVideo(context, widget.video),
+                      ),
+                    ],
                   ),
                 ),
 
@@ -402,6 +650,53 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// 播放页右侧互动按钮：图标 + 文案，半透明黑底
+class _ActButton extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Color color;
+  final VoidCallback onTap;
+
+  const _ActButton({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.color = Colors.white,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: 0.32),
+              shape: BoxShape.circle,
+              border: Border.all(color: Colors.white12),
+            ),
+            child: Icon(icon, color: color, size: 24),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            label,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 11,
+              shadows: [Shadow(blurRadius: 3, color: Colors.black54)],
+            ),
+          ),
+        ],
       ),
     );
   }

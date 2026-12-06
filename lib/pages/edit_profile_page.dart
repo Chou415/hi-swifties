@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../data/image_upload.dart';
 import '../main.dart';
+import '../services/image_prep.dart';
 import '../services/native_bridge.dart';
-import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../widgets/app_image.dart';
 
@@ -32,6 +32,11 @@ class _EditProfilePageState extends State<EditProfilePage> {
   late final TextEditingController _bioController;
   late String _avatarPath;
   bool _busy = false;
+  bool _picking = false;
+  /// 刚选好、还没上传的头像（规整过，上传时直接用，避免重复解码）
+  PreparedImage? _pending;
+  /// 头像是「只存在本机」时给用户一句实话
+  String _localHint = '';
 
   @override
   void initState() {
@@ -49,13 +54,54 @@ class _EditProfilePageState extends State<EditProfilePage> {
   }
 
   Future<void> _pickAvatar() async {
-    final path = await NativeBridge.pickImage();
-    if (path == null || !mounted) return;
-    setState(() => _avatarPath = path);
+    if (_picking || _busy) return;
+    setState(() => _picking = true);
+
+    final r = await NativeBridge.pickImageResult();
+    if (!mounted) return;
+    if (!r.ok) {
+      setState(() => _picking = false);
+      // 取消不打扰用户，其余都说明原因
+      if (r.error != null && !r.error!.startsWith('已取消')) _toast(r.error!);
+      return;
+    }
+
+    final picked = r.path!;
+    // 立刻上屏，别等转码；转码失败也只是退回原图
+    setState(() {
+      _avatarPath = picked;
+      _pending = null;
+      _localHint = '';
+    });
+
+    final prepared = await prepareImageForUpload(picked);
+    if (!mounted) return;
+
+    // 选好的图存进应用目录，别留在系统临时目录里被清掉
+    var display = prepared?.path ?? picked;
+    final saved = await NativeBridge.saveLocalImage(display);
+    if (saved != null && saved.isNotEmpty) display = saved;
+
+    if (!mounted) return;
+    setState(() {
+      _pending = prepared;
+      _avatarPath = display;
+      _picking = false;
+    });
+  }
+
+  void _toast(String msg) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text(msg),
+        duration: const Duration(seconds: 3),
+      ));
   }
 
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
+    if (_busy) return;
     setState(() => _busy = true);
     final provider = ListenableProvider.of(context);
 
@@ -66,17 +112,25 @@ class _EditProfilePageState extends State<EditProfilePage> {
         !picked.startsWith('http') &&
         !picked.startsWith('assets/');
     if (needUpload) {
-      final uploaded = await ImageUploadService.upload(picked);
-      if (uploaded == null && ImageUploadService.canUpload) {
-        // 上传失败还往下走，服务器只认 http 地址，头像就会变成空白
-        if (!mounted) return;
-        setState(() => _busy = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('头像没传上去，检查下网络再点保存')),
-        );
-        return;
+      if (!ImageUploadService.canUpload) {
+        // 没有后端或未登录：只能存本机，必须说清楚，否则换设备就「头像没了」
+        avatar = picked;
+        _localHint = '当前未登录或没连服务器，头像只存在这台手机，换设备看不到。';
+      } else {
+        final prepared = _pending ??
+            await prepareImageForUpload(picked);
+        final uploaded = prepared == null
+            ? await ImageUploadService.upload(picked)
+            : await ImageUploadService.uploadBytes(prepared.bytes, mime: prepared.mime);
+        if (uploaded == null) {
+          if (!mounted) return;
+          setState(() => _busy = false);
+          _toast('头像没传上去：${ImageUploadService.lastError ?? '未知原因'}');
+          return;
+        }
+        avatar = uploaded;
+        _localHint = '';
       }
-      avatar = uploaded ?? picked;
     }
 
     await provider.user.saveProfile(
@@ -84,7 +138,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
       bio: _bioController.text,
       avatarPath: avatar,
     );
-    await provider.auth.updateRemoteProfile(
+    final synced = await provider.auth.updateRemoteProfile(
       nickname: _nicknameController.text.trim(),
       bio: _bioController.text.trim(),
       avatar: avatar.isEmpty || !avatar.startsWith('http') ? null : avatar,
@@ -92,9 +146,10 @@ class _EditProfilePageState extends State<EditProfilePage> {
 
     if (!mounted) return;
     setState(() => _busy = false);
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('资料已保存')),
-    );
+    final remoteAvatar = avatar.startsWith('http');
+    _toast(remoteAvatar && !synced
+        ? '图片传上去了，但账号资料没同步成功，重新登录后再保存一次'
+        : '资料已保存');
     Navigator.of(context).pop(true);
   }
 
@@ -104,10 +159,22 @@ class _EditProfilePageState extends State<EditProfilePage> {
       appBar: AppBar(
         title: const Text('编辑资料'),
         actions: [
-          TextButton(
-            onPressed: _busy ? null : _save,
-            child: const Text('保存'),
-          ),
+          if (_busy)
+            const Padding(
+              padding: EdgeInsets.only(right: 20),
+              child: Center(
+                child: SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ),
+            )
+          else
+            TextButton(
+              onPressed: _save,
+              child: const Text('保存'),
+            ),
         ],
       ),
       body: Form(
@@ -121,25 +188,58 @@ class _EditProfilePageState extends State<EditProfilePage> {
                 child: Column(
                   children: [
                     ClipOval(
-                      child: _avatarPath.isEmpty
-                          ? Container(
-                              width: 88,
-                              height: 88,
-                              color: Theme.of(context).colorScheme.primaryContainer,
-                              child: Icon(
-                                Icons.person,
-                                size: 44,
-                                color: Theme.of(context).colorScheme.primary,
+                      child: SizedBox(
+                        width: 88,
+                        height: 88,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            if (_avatarPath.isEmpty)
+                              Container(
+                                color: Theme.of(context).colorScheme.primaryContainer,
+                                child: Icon(
+                                  Icons.person,
+                                  size: 44,
+                                  color: Theme.of(context).colorScheme.primary,
+                                ),
+                              )
+                            else
+                              AppImage(
+                                path: _avatarPath,
+                                width: 88,
+                                height: 88,
                               ),
-                            )
-                          : AppImage(
-                              path: _avatarPath,
-                              width: 88,
-                              height: 88,
-                            ),
+                            if (_picking)
+                              Container(
+                                color: Colors.black.withValues(alpha: 0.45),
+                                child: const Center(
+                                  child: SizedBox(
+                                    width: 22,
+                                    height: 22,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
                     ),
                     const SizedBox(height: 8),
                     Text('点击更换头像', style: AppTextStyles.captionStyle(context)),
+                    if (_localHint.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 32),
+                        child: Text(
+                          _localHint,
+                          textAlign: TextAlign.center,
+                          style: AppTextStyles.captionStyle(context),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),

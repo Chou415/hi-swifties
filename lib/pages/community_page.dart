@@ -94,7 +94,7 @@ class _CommunityPageState extends State<CommunityPage> {
 
     return ListView.separated(
       padding: EdgeInsets.all(AppSpacing.paddingPage)
-          .copyWith(bottom: kIsWeb ? 172 : AppSpacing.paddingPage),
+          .copyWith(bottom: bottomNavInset(context) + 8),
       itemCount: items.length,
       separatorBuilder: (_, __) => const SizedBox(height: AppSpacing.gapCard),
       itemBuilder: (context, i) {
@@ -340,6 +340,10 @@ class _PostCardState extends State<_PostCard> {
     await pending;
     if (!mounted) return;
     setState(() {});
+    final err = store.takeActionError();
+    if (err != null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err)));
+    }
   }
 
   Future<void> _bookmark(PostStore store) async {
@@ -348,8 +352,9 @@ class _PostCardState extends State<_PostCard> {
     final added = await pending;
     if (!mounted) return;
     setState(() {});
+    final err = store.takeActionError();
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(added ? '已收藏这条帖子' : '已取消收藏')),
+      SnackBar(content: Text(err ?? (added ? '已收藏这条帖子' : '已取消收藏'))),
     );
   }
 

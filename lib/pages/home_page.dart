@@ -88,7 +88,7 @@ class _HomePageState extends State<HomePage> {
       body: SafeArea(
         bottom: false,
         child: ListView(
-          padding: EdgeInsets.only(bottom: kIsWeb ? 172 : 110),
+          padding: EdgeInsets.only(bottom: bottomNavInset(context)),
           children: [
             _header(context, _myAvatar(user.avatarPath, provider)),
             const SizedBox(height: 14),
@@ -186,7 +186,11 @@ class _HomePageState extends State<HomePage> {
           CircleGhostButton(
             child: ClipOval(
               child: avatar.isEmpty
-                  ? const Icon(Icons.person, size: 19, color: AppColors.primary)
+                  ? const AppImage(
+                      path: 'assets/avatars/avatar_1.png',
+                      width: 38,
+                      height: 38,
+                    )
                   : AppImage(path: avatar, width: 38, height: 38),
             ),
           ),
@@ -463,8 +467,13 @@ class _FeedPostCard extends StatelessWidget {
                 icon: liked ? Icons.favorite : Icons.favorite_border,
                 color: liked ? const Color(0xFFF2635F) : AppColors.textSecondary,
                 label: '${provider.posts.likesOf(post)} 赞',
-                onTap: () {
-                  provider.posts.toggleLike(post.id);
+                onTap: () async {
+                  await provider.posts.toggleLike(post.id);
+                  final err = provider.posts.takeActionError();
+                  if (err != null && context.mounted) {
+                    ScaffoldMessenger.of(context)
+                        .showSnackBar(SnackBar(content: Text(err)));
+                  }
                 },
               ),
               const SizedBox(width: 14),
@@ -480,8 +489,13 @@ class _FeedPostCard extends StatelessWidget {
                 icon: bookmarked ? Icons.bookmark : Icons.bookmark_border,
                 label: '',
                 color: bookmarked ? AppColors.accentPurple : AppColors.textSecondary,
-                onTap: () {
-                  provider.posts.toggleBookmark(post.id);
+                onTap: () async {
+                  await provider.posts.toggleBookmark(post.id);
+                  final err = provider.posts.takeActionError();
+                  if (err != null && context.mounted) {
+                    ScaffoldMessenger.of(context)
+                        .showSnackBar(SnackBar(content: Text(err)));
+                  }
                 },
               ),
               const SizedBox(width: 10),

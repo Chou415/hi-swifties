@@ -75,7 +75,7 @@ class _ComposeStoryPageState extends State<ComposeStoryPage> {
     if (remote == null || !remote.startsWith('http')) {
       if (!mounted) return;
       setState(() => _busy = false);
-      _toast('图片没传上去，检查网络后再试');
+      _toast('图片没传上去：${ImageUploadService.lastError ?? '网络异常'}');
       return;
     }
 

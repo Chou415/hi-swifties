@@ -326,7 +326,7 @@ class _VideoEditPageState extends State<VideoEditPage> {
         } else if (ImageUploadService.canUpload) {
           if (!mounted) return;
           setState(() => _busy = false);
-          _toast('封面没传上去，检查网络后再发一次');
+          _toast('封面没传上去：${ImageUploadService.lastError ?? '网络异常'}');
           return;
         }
       }

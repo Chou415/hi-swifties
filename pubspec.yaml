@@ -1,7 +1,7 @@
 name: hi_swifties
 description: Hi, Swifties —— Taylor Swift 粉丝站 Flutter App
 publish_to: 'none'
-version: 2.9.7+38
+version: 2.9.13+44
 
 environment:
   sdk: '>=3.0.0 <4.0.0'
@@ -48,3 +48,12 @@ flutter:
     - family: Handwritten
       fonts:
         - asset: assets/fonts/Caveat.ttf
+    # 中文正文：Noto Sans SC（SIL OFL 1.1），本地内置。
+    # Web 端必须在本地打包：CanvasKit 缺字时会去 fonts.gstatic.com 拉 Noto，
+    # 国内访问不到就会整页只剩方块甚至白屏，所以字体不能依赖境外 CDN。
+    - family: Source Han Sans
+      fonts:
+        - asset: assets/fonts/NotoSansSC-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/NotoSansSC-Bold.ttf
+          weight: 700

@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../main.dart';
 import '../models/album.dart';
-import '../services/native_bridge.dart';
+import '../services/music_link.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../widgets/app_image.dart';
@@ -14,10 +14,6 @@ class TrackDetailPage extends StatelessWidget {
 
   const TrackDetailPage({super.key, required this.album, required this.track});
 
-  String get _neteaseUrl {
-    final keyword = '${track.name} ${album.title} Taylor Swift';
-    return 'https://music.163.com/#/search/m/?s=${Uri.encodeComponent(keyword)}&type=10';
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -106,12 +102,23 @@ class TrackDetailPage extends StatelessWidget {
               const SizedBox(width: AppSpacing.gapSmall),
               Expanded(
                 child: OutlinedButton.icon(
-                  onPressed: () => NativeBridge.openUrl(_neteaseUrl),
+                  onPressed: () => MusicLink.openQQ(
+                      MusicLink.keywordOf(track.name, album.title)),
                   icon: const Icon(Icons.play_arrow, size: 18),
-                  label: const Text('去网易云收听'),
+                  label: const Text('去 QQ 音乐收听'),
                 ),
               ),
             ],
+          ),
+          const SizedBox(height: 4),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              onPressed: () => MusicLink.showPlatformSheet(context,
+                  track: track.name, album: album.title),
+              icon: const Icon(Icons.swap_horiz, size: 16),
+              label: const Text('换平台 / 网易云'),
+            ),
           ),
           const SizedBox(height: AppSpacing.gapMedium),
           Container(

@@ -6,6 +6,7 @@ import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
+import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { createHandler } from "./core.js";
 
@@ -27,6 +28,7 @@ const API_PREFIXES = ["/api", "/auth", "/admin", "/uploads/", "/v/", "/health"];
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
+  ".apk": "application/vnd.android.package-archive",
   ".js": "application/javascript; charset=utf-8",
   ".mjs": "application/javascript; charset=utf-8",
   ".json": "application/json; charset=utf-8",
@@ -64,6 +66,9 @@ const gzipCache = new Map();
 const GZIP_CACHE_MAX = 24;
 
 function isApiPath(pathname) {
+  // /admin 与 /admin/ 是审核台页面本体，交给静态目录发 index.html；
+  // 具体接口都带更长的路径（/admin/login、/admin/posts …），不受影响。
+  if (pathname === "/admin" || pathname === "/admin/") return false;
   return API_PREFIXES.some((p) => pathname === p || pathname.startsWith(p));
 }
 
@@ -102,6 +107,27 @@ function sendFile(req, res, file, statusCode = 200) {
   const isHead = (req.method || "GET") === "HEAD";
 
   if (!wantsGzip) {
+    headers["Accept-Ranges"] = "bytes";
+    // 支持断点续传：微信/浏览器下大文件断流后能接着下，而不是从头再来
+    const range = String(req.headers["range"] || "");
+    const m = range.match(/bytes=(\d*)-(\d*)/);
+    if (m && (m[1] || m[2])) {
+      let start = m[1] ? Number(m[1]) : Math.max(0, stat.size - Number(m[2]));
+      let end = m[1] && m[2] ? Number(m[2]) : stat.size - 1;
+      if (!Number.isFinite(start) || !Number.isFinite(end)) { start = 0; end = stat.size - 1; }
+      if (start > end || start >= stat.size) {
+        res.writeHead(416, { ...headers, "Content-Range": `bytes */${stat.size}` });
+        res.end();
+        return;
+      }
+      end = Math.min(end, stat.size - 1);
+      headers["Content-Range"] = `bytes ${start}-${end}/${stat.size}`;
+      headers["Content-Length"] = end - start + 1;
+      res.writeHead(206, headers);
+      if (isHead) { res.end(); return; }
+      fs.createReadStream(file, { start, end }).pipe(res);
+      return;
+    }
     headers["Content-Length"] = stat.size;
     res.writeHead(statusCode, headers);
     if (isHead) {
@@ -142,6 +168,23 @@ function tryServeStatic(req, res, pathname) {
 
   const target = path.join(PUBLIC_DIR, path.normalize(rel));
   if (!target.startsWith(PUBLIC_DIR)) return false;
+
+  // 目录式地址（/download、/download/）直接给目录里的 index.html。
+  // 否则会落进 Flutter 首页，用户在微信里看到的是 App 界面，不是安装页。
+  if (!path.extname(rel)) {
+    const dirTarget = path.join(PUBLIC_DIR, path.normalize(rel.replace(/\/+$/g, "")));
+    if (
+      dirTarget.startsWith(PUBLIC_DIR) &&
+      fs.existsSync(dirTarget) &&
+      fs.statSync(dirTarget).isDirectory()
+    ) {
+      const dirIndex = path.join(dirTarget, "index.html");
+      if (fs.existsSync(dirIndex)) {
+        sendFile(req, res, dirIndex);
+        return true;
+      }
+    }
+  }
 
   let file = target;
   if (!fs.existsSync(file) || !fs.statSync(file).isFile()) {
@@ -189,8 +232,12 @@ const server = http.createServer(async (req, res) => {
     const response = await handler.handle(request);
     res.statusCode = response.status;
     response.headers.forEach((value, key) => res.setHeader(key, value));
-    const out = Buffer.from(await response.arrayBuffer());
-    res.end(out);
+    // 视频这类大响应直接流式转发；攒成整块再发会让播放器一直等首帧
+    if (response.body) {
+      Readable.fromWeb(response.body).pipe(res);
+    } else {
+      res.end();
+    }
   } catch (e) {
     console.error("[server] 未处理异常：", e);
     res.writeHead(500, { "Content-Type": "application/json; charset=utf-8" });

@@ -19,12 +19,27 @@ class BadgesPage extends StatelessWidget {
     final favorites = (provider.store as FavoriteStore).favorites;
     final user = provider.user;
     final userAlbums = provider.userAlbums;
+    final videos = provider.videos;
 
-    final nick = auth.currentAccount?.nickname ?? '';
-    final myPosts = posts.posts.where((p) => p.authorName == nick).length;
-    final myComments = comments.comments.where((c) => c.authorName == nick).length;
+    // 昵称可以改，账号 id 不会变：先按 id 认人，老数据再退回昵称
+    final nick = auth.displayName;
+    final myId = auth.remoteUser?.userId ?? '';
+    bool isMine(String authorId, String authorName) =>
+        (myId.isNotEmpty && authorId == myId) ||
+        (nick.isNotEmpty && authorName == nick);
+
+    final myPosts =
+        posts.posts.where((p) => isMine(p.authorId, p.authorName)).length;
+    // 视频也算「社区内容」：只发视频不发帖的人不该卡在第一枚徽章
+    final myVideos = videos.items
+        .where((v) => isMine(v.authorId, v.authorName))
+        .length;
+    final myContent = myPosts + myVideos;
+    final myComments = comments.comments
+        .where((c) => nick.isNotEmpty && c.authorName == nick)
+        .length;
     final ranked = posts.hotRank((id) => comments.countForPost(id));
-    final inTop10 = ranked.take(10).any((p) => p.authorName == nick);
+    final inTop10 = ranked.take(10).any((p) => isMine(p.authorId, p.authorName));
 
     final badges = <_Badge>[
       _Badge(
@@ -32,36 +47,42 @@ class BadgesPage extends StatelessWidget {
         name: '初来乍到',
         desc: '登录你的账号，开始博物馆之旅',
         unlocked: auth.isLoggedIn,
+        progress: auth.isLoggedIn ? '已登录' : '未登录',
       ),
       _Badge(
         icon: Icons.forum_outlined,
         name: '第一声',
-        desc: '发布 1 条社区帖子',
-        unlocked: myPosts >= 1,
+        desc: '发布 1 条社区帖子或视频',
+        unlocked: myContent >= 1,
+        progress: '${myContent > 1 ? 1 : myContent}/1',
       ),
       _Badge(
         icon: Icons.campaign_outlined,
         name: '高产 Swiftie',
-        desc: '发布 3 条社区帖子',
-        unlocked: myPosts >= 3,
+        desc: '发布 3 条社区帖子或视频',
+        unlocked: myContent >= 3,
+        progress: '${myContent > 3 ? 3 : myContent}/3',
       ),
       _Badge(
         icon: Icons.chat_bubble_outline,
         name: '评论控',
         desc: '发表 3 条评论',
         unlocked: myComments >= 3,
+        progress: '${myComments > 3 ? 3 : myComments}/3',
       ),
       _Badge(
         icon: Icons.comment_outlined,
         name: '话痨',
         desc: '发表 10 条评论',
         unlocked: myComments >= 10,
+        progress: '${myComments > 10 ? 10 : myComments}/10',
       ),
       _Badge(
         icon: Icons.bookmark_outline,
         name: '收藏控',
         desc: '收藏 5 张专辑',
         unlocked: favorites.length >= 5,
+        progress: '${favorites.length > 5 ? 5 : favorites.length}/5',
       ),
       _Badge(
         icon: Icons.album_outlined,
@@ -69,24 +90,28 @@ class BadgesPage extends StatelessWidget {
         desc: '收藏全部官方专辑（${AlbumData.albums.length} 张）',
         unlocked:
             favorites.isNotEmpty && favorites.length >= AlbumData.albums.length,
+        progress: '${favorites.length}/${AlbumData.albums.length}',
       ),
       _Badge(
         icon: Icons.calendar_month_outlined,
         name: '一周坚持',
         desc: '连续签到 7 天',
         unlocked: user.signStreak >= 7,
+        progress: '${user.signStreak > 7 ? 7 : user.signStreak}/7',
       ),
       _Badge(
         icon: Icons.whatshot,
         name: '榜上有名',
         desc: '帖子进入热度榜前十',
         unlocked: inTop10,
+        progress: inTop10 ? '上榜' : '未上榜',
       ),
       _Badge(
         icon: Icons.upload_outlined,
         name: '投稿人',
         desc: '投稿 1 张专辑数据',
         unlocked: userAlbums.albums.isNotEmpty,
+        progress: userAlbums.albums.isNotEmpty ? '已投稿' : '未投稿',
       ),
     ];
 
@@ -160,11 +185,15 @@ class _Badge {
   final String desc;
   final bool unlocked;
 
+  /// 进度文案（1/3、5/12…），比只写「未解锁」更让人知道差多少
+  final String progress;
+
   const _Badge({
     required this.icon,
     required this.name,
     required this.desc,
     required this.unlocked,
+    this.progress = '',
   });
 }
 
@@ -194,8 +223,16 @@ class _BadgeTile extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
-          color: theme.cardTheme.color,
+          color: badge.unlocked
+              ? AppColors.primaryLight
+              : theme.cardTheme.color,
           borderRadius: BorderRadius.circular(AppSpacing.radiusCard),
+          border: Border.all(
+            color: badge.unlocked
+                ? AppColors.primarySoft
+                : Colors.transparent,
+            width: 1.4,
+          ),
           boxShadow: AppSpacing.cardShadow,
         ),
         child: Column(
@@ -222,8 +259,13 @@ class _BadgeTile extends StatelessWidget {
             ),
             const SizedBox(height: 2),
             Text(
-              badge.unlocked ? '已点亮' : '未解锁',
-              style: AppTextStyles.captionStyle(context),
+              badge.unlocked ? '已点亮' : (badge.progress.isEmpty ? '未解锁' : badge.progress),
+              style: AppTextStyles.captionStyle(context).copyWith(
+                color: badge.unlocked
+                    ? AppColors.primary
+                    : theme.colorScheme.outline,
+                fontWeight: badge.unlocked ? FontWeight.w600 : FontWeight.w400,
+              ),
             ),
           ],
         ),

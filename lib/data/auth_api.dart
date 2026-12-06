@@ -9,12 +9,19 @@ import 'package:shared_preferences/shared_preferences.dart';
 ///
 /// 构建时通过 dart-define 注入服务地址，例如：
 ///   flutter build apk --dart-define=API_BASE_URL=http://192.168.1.3:8787
-/// 留空则退回纯本地模式（账号与数据只存本机）。
+///
+/// 编译期没有注入时不再退回纯本地模式，而是使用下面的正式服务器地址兜底——
+/// 2.9.11 就是因为漏了 dart-define，整包变成纯本地，用户帖子全空。
+/// 想跑本地后端请在 App 内手填地址，或显式传 dart-define 覆盖。
 class ApiConfig {
-  /// 编译期注入的地址（APK 用）。
+  /// 正式后端地址：编译期兜底用。
+  static const String productionBase =
+      'https://hi-swifties.43-134-216-151.sslip.io';
+
+  /// 编译期注入的地址（APK 用）
   static const String _envBase = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: '',
+    defaultValue: productionBase,
   );
 
   /// 运行时在 App 内设置的地址（安卓连自己电脑上的后端），优先级最高。
@@ -52,9 +59,10 @@ class ApiConfig {
   static String get baseUrl {
     final runtime = _runtimeBase.trim();
     if (runtime.isNotEmpty) return runtime;
+    // Web 端永远先用自己的同源地址，本地 flutter run 才不会误打到线上
+    if (kIsWeb) return Uri.base.origin;
     final env = _envBase.trim();
     if (env.isNotEmpty) return env;
-    if (kIsWeb) return Uri.base.origin;
     return '';
   }
 
@@ -80,7 +88,7 @@ class ApiConfig {
   static const String mePath = '/auth/me';
 
   /// 探测超时：手机连不上时不能干等
-  static const Duration probeTimeout = Duration(milliseconds: 12000);
+  static const Duration probeTimeout = Duration(seconds: 6);
 
   static bool _reachable = false;
   static String? probeError;
@@ -91,20 +99,30 @@ class ApiConfig {
   /// 配置了地址且探测可达，才真正走后端；否则一切数据留在本机
   static bool get hasBackend => configured && _reachable;
 
-  /// 启动时探一次 /health，2.5 秒内没响应就按离线处理
+  /// 启动时探一次 /health：最多试 3 轮（每轮 6 秒），避免刚启动网络没起来
+  /// 就被判成离线、帖子全空。
   static Future<bool> probe() async {
     if (!configured) return false;
-    try {
-      final res = await http
-          .get(Uri.parse('${baseUrl.trim()}/health'))
-          .timeout(probeTimeout);
-      _reachable = res.statusCode >= 200 && res.statusCode < 500;
-      if (!_reachable) probeError = 'HTTP ${res.statusCode}';
-    } catch (e) {
-      _reachable = false;
-      probeError = '$e';
+    for (var attempt = 0; attempt < 3; attempt++) {
+      try {
+        final res = await http
+            .get(Uri.parse('${baseUrl.trim()}/health'))
+            .timeout(probeTimeout);
+        if (res.statusCode >= 200 && res.statusCode < 500) {
+          _reachable = true;
+          probeError = null;
+          return true;
+        }
+        probeError = 'HTTP ${res.statusCode}';
+      } catch (e) {
+        probeError = '$e';
+      }
+      if (attempt < 2) {
+        await Future<void>.delayed(Duration(milliseconds: 500 + attempt * 700));
+      }
     }
-    return _reachable;
+    _reachable = false;
+    return false;
   }
 
   /// 运行中一旦出现网络级失败，就地转为离线，避免每个请求都等 15 秒

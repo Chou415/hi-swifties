@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>审核台 · Hi, Swifties</title>
+<meta name="robots" content="noindex, nofollow" />
+<style>
+  :root {
+    --primary: #E5636E;
+    --soft: #F7B8BE;
+    --light: #FDE3E5;
+    --bg: #FDF6F7;
+    --ink: #2C2224;
+    --muted: #8B7A7C;
+    --line: #F0E2E4;
+    --ok: #2E9E6B;
+    --warn: #E08A2E;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+    font-size: 14px; line-height: 1.6;
+    overflow-x: hidden;
+  }
+  .card .top { min-width: 0; }
+  .page { width: 100%; max-width: 980px; margin: 0 auto; padding: 18px 16px 60px; min-width: 0; }
+
+  /* 登录 */
+  #login { max-width: 360px; margin: 12vh auto 0; }
+  #login h1 { font-size: 20px; margin: 0 0 6px; }
+  #login p { color: var(--muted); font-size: 13px; margin: 0 0 18px; }
+  #login input {
+    width: 100%; height: 48px; padding: 0 14px; font-size: 15px; font-family: inherit;
+    border: 1px solid #EFDADD; border-radius: 12px; background: #fff; outline: none;
+  }
+  #login input:focus { border-color: var(--soft); box-shadow: 0 0 0 3px rgba(229,99,110,.1); }
+  #login button {
+    width: 100%; height: 48px; margin-top: 12px; border: none; border-radius: 12px;
+    background: var(--primary); color: #fff; font-size: 15px; font-weight: 600; font-family: inherit; cursor: pointer;
+  }
+  .tip { min-height: 20px; font-size: 13px; color: var(--primary); margin-top: 8px; }
+
+  /* 顶栏 */
+  header.app { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+  header.app .brand { display: flex; align-items: center; gap: 10px; }
+  header.app .dot {
+    width: 34px; height: 34px; border-radius: 10px; background: var(--primary);
+    color: #fff; font-weight: 700; display: flex; align-items: center; justify-content: center;
+  }
+  header.app h1 { font-size: 16px; margin: 0; }
+  header.app small { color: var(--muted); }
+  .logout { background: none; border: 1px solid var(--line); color: var(--muted); border-radius: 8px; padding: 5px 10px; cursor: pointer; font-family: inherit; }
+
+  /* 数字条 */
+  .stats { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 14px; max-width: 100%; min-width: 0; }
+  .stat { flex: none; min-width: 96px; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+  .stat b { display: block; font-size: 19px; color: var(--primary); line-height: 1.2; }
+  .stat span { font-size: 12px; color: var(--muted); }
+
+  /* 标签 */
+  .tabs { display: flex; gap: 8px; overflow-x: auto; margin-bottom: 14px; max-width: 100%; min-width: 0; }
+  .tabs button {
+    flex: none; padding: 7px 14px; border-radius: 999px; border: 1px solid var(--line);
+    background: #fff; color: #6E5C5E; font-family: inherit; font-size: 13px; cursor: pointer;
+  }
+  .tabs button.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+
+  /* 列表 */
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 14px 14px; margin-bottom: 10px; }
+  .card .top { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+  .card .who { font-weight: 600; }
+  .card .when { font-size: 12px; color: var(--muted); flex: none; }
+  .card .body { margin: 6px 0 0; color: #4A3C3E; font-size: 13.5px; white-space: pre-wrap; word-break: break-word; }
+  .card .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .chip { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--light); color: var(--primary); }
+  .chip.gray { background: #F4F1F1; color: var(--muted); }
+  .actions { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  .actions button {
+    padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line); background: #fff;
+    font-size: 13px; font-family: inherit; cursor: pointer; color: #4A3C3E;
+  }
+  .actions .ok { border-color: #BFE3CE; color: var(--ok); }
+  .actions .bad { border-color: #F5C9CD; color: var(--primary); }
+  .actions .danger { border-color: #F0C0C4; color: #C7464F; }
+  .empty { text-align: center; color: var(--muted); padding: 36px 0; font-size: 13.5px; }
+  .flash { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%); background: #2C2224; color: #fff; padding: 9px 16px; border-radius: 999px; font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .flash.show { opacity: .92; }
+  .sec-title { font-size: 12.5px; color: var(--muted); margin: 4px 0 10px; }
+  .pwdbox { margin-top: 26px; border-top: 1px solid var(--line); padding-top: 14px; }
+  .pwdbox input { width: 100%; height: 42px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line); margin-bottom: 8px; font-family: inherit; }
+  .pwdbox button { height: 42px; padding: 0 16px; border-radius: 10px; border: none; background: var(--primary); color: #fff; font-family: inherit; cursor: pointer; }
+  img.thumb { max-width: 100%; border-radius: 10px; margin-top: 8px; display: block; }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <div id="login" style="display:none">
+    <h1>审核台</h1>
+    <p>Hi, Swifties 内容与认证审核 · 管理员登录</p>
+    <input id="pw" type="password" placeholder="管理员密码" autocomplete="current-password" />
+    <button id="loginBtn">登 录</button>
+    <div class="tip" id="loginTip"></div>
+  </div>
+
+  <div id="app" style="display:none">
+    <header class="app">
+      <div class="brand">
+        <div class="dot">审</div>
+        <div>
+          <h1>审核台</h1>
+          <small>Hi, Swifties</small>
+        </div>
+      </div>
+      <button class="logout" id="logoutBtn">退出</button>
+    </header>
+
+    <div class="stats" id="stats"></div>
+    <div class="tabs" id="tabs">
+      <button class="on" data-tab="overview">概览</button>
+      <button data-tab="creators">认证申请</button>
+      <button data-tab="posts">帖子</button>
+      <button data-tab="comments">评论</button>
+      <button data-tab="videos">视频</button>
+      <button data-tab="users">账号</button>
+      <button data-tab="invites">邀请码</button>
+      <button data-tab="settings">密码</button>
+    </div>
+
+    <div id="list"></div>
+  </div>
+</div>
+<div class="flash" id="flash"></div>
+
+<script>
+  var API = "";
+  var token = localStorage.getItem("hs_admin_token") || "";
+  // 支持用 #token=xxx 打开（方便直接收藏带登录态的链接，hash 不会发到服务器）
+  var hashTok = (location.hash.match(/token=([a-f0-9]{16,})/) || [])[1];
+  if (hashTok) {
+    token = hashTok;
+    localStorage.setItem("hs_admin_token", token);
+    history.replaceState(null, "", location.pathname);
+  }
+
+  function $(id) { return document.getElementById(id); }
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function flash(text) {
+    var el = $("flash"); el.textContent = text; el.classList.add("show");
+    clearTimeout(flash.t);
+    flash.t = setTimeout(function () { el.classList.remove("show"); }, 1800);
+  }
+  function when(iso) {
+    if (!iso) return "";
+    var d = new Date(iso);
+    if (isNaN(d)) return "";
+    var p = function (n) { return (n < 10 ? "0" : "") + n; };
+    return (d.getMonth() + 1) + "-" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes());
+  }
+  function req(path, opts) {
+    opts = opts || {};
+    opts.headers = Object.assign({ "Content-Type": "application/json", "x-admin-token": token }, opts.headers || {});
+    return fetch(API + path, opts).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (d) {
+        if (r.status === 401 || r.status === 403) {
+          if (path.indexOf("/admin/login") < 0) { logoutLocal(); throw new Error(d.message || "登录已失效"); }
+        }
+        if (!r.ok) throw new Error(d.message || ("请求失败 " + r.status));
+        return d;
+      });
+    });
+  }
+
+  function logoutLocal() {
+    token = ""; localStorage.removeItem("hs_admin_token");
+    $("app").style.display = "none"; $("login").style.display = "block";
+  }
+
+  function login() {
+    var pass = $("pw").value.trim();
+    if (!pass) { $("loginTip").textContent = "先填密码"; return; }
+    $("loginBtn").disabled = true;
+    fetch(API + "/admin/login", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password: pass })
+    }).then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+      .then(function (res) {
+        $("loginBtn").disabled = false;
+        if (!res.ok) { $("loginTip").textContent = res.d.message || "登录失败"; return; }
+        token = res.d.token;
+        localStorage.setItem("hs_admin_token", token);
+        $("loginTip").textContent = "";
+        enter();
+      })
+      .catch(function () { $("loginBtn").disabled = false; $("loginTip").textContent = "网络不太顺，再试一次"; });
+  }
+
+  function enter() {
+    $("login").style.display = "none";
+    $("app").style.display = "block";
+    loadOverview();
+    switchTab("overview");
+  }
+
+  var state = { stats: null, tab: "overview" };
+
+  function loadOverview() {
+    return req("/admin/overview").then(function (d) {
+      state.stats = d;
+      var a = d.invites.android, i = d.invites.ios;
+      $("stats").innerHTML = [
+        ["账号", d.users], ["帖子", d.posts], ["评论", d.comments],
+        ["视频", d.videos], ["待审认证", d.pendingCreators],
+        ["安卓码剩", a.total - a.used - a.assigned], ["iOS 码剩", i.total - i.used - i.assigned]
+      ].map(function (x) {
+        return '<div class="stat"><b>' + x[1] + '</b><span>' + x[0] + '</span></div>';
+      }).join("");
+    }).catch(function (e) { flash(e.message); });
+  }
+
+  function switchTab(name) {
+    state.tab = name;
+    Array.prototype.forEach.call($("tabs").children, function (b) {
+      b.classList.toggle("on", b.getAttribute("data-tab") === name);
+    });
+    var map = {
+      overview: renderOverview, creators: renderCreators, posts: renderPosts,
+      comments: renderComments, videos: renderVideos, users: renderUsers,
+      invites: renderInvites, settings: renderSettings
+    };
+    map[name]();
+  }
+
+  function renderOverview() {
+    loadOverview().then(function () {
+      var d = state.stats || {};
+      var latest = d.latest || {};
+      var html = '<div class="sec-title">最新注册</div>';
+      html += (latest.users || []).map(function (u) {
+        return '<div class="card"><div class="top"><span class="who">' + esc(u.nickname) + '</span><span class="when">' + when(u.createdAt) + '</span></div><div class="body">' + esc(u.email) + '</div></div>';
+      }).join("") || '<div class="empty">还没有新账号</div>';
+      html += '<div class="sec-title" style="margin-top:16px">最新帖子</div>';
+      html += (latest.posts || []).map(function (p) {
+        return '<div class="card"><div class="top"><span class="who">' + esc(p.authorName) + '</span><span class="when">' + when(p.createdAt) + '</span></div><div class="body">' + esc(p.content) + '</div></div>';
+      }).join("") || '<div class="empty">还没有新帖子</div>';
+      $("list").innerHTML = html;
+    });
+  }
+
+  function renderCreators() {
+    req("/admin/creators?status=pending").then(function (d) {
+      if (!d.items.length) { $("list").innerHTML = '<div class="empty">没有待审的认证申请</div>'; return; }
+      $("list").innerHTML = d.items.map(function (c) {
+        return '<div class="card" data-email="' + esc(c.email) + '">'
+          + '<div class="top"><span class="who">' + esc(c.nickname) + '</span><span class="when">' + when(c.appliedAt) + '</span></div>'
+          + '<div class="body">' + esc(c.email) + '</div>'
+          + '<div class="chips"><span class="chip">粉丝 ' + (c.followers || 0) + '</span><span class="chip gray">待审</span></div>'
+          + '<div class="actions"><button class="ok" data-act="approve">通过认证</button><button class="bad" data-act="reject">拒绝</button></div>'
+          + '</div>';
+      }).join("");
+      bindCreators();
+    }).catch(function (e) { $("list").innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
+  }
+
+  function bindCreators() {
+    Array.prototype.forEach.call(document.querySelectorAll(".card[data-email]"), function (card) {
+      var email = card.getAttribute("data-email");
+      card.querySelectorAll("button").forEach(function (b) {
+        b.addEventListener("click", function () {
+          var approve = b.getAttribute("data-act") === "approve";
+          req("/admin/creator/review", { method: "POST", body: JSON.stringify({ email: email, approve: approve }) })
+            .then(function () {
+              card.style.display = "none"; flash(approve ? "已通过认证" : "已拒绝"); loadOverview();
+            }).catch(function (e) { flash(e.message); });
+        });
+      });
+    });
+  }
+
+  function renderPosts() {
+    req("/admin/posts?limit=200").then(function (d) {
+      if (!d.items.length) { $("list").innerHTML = '<div class="empty">还没有帖子</div>'; return; }
+      $("list").innerHTML = d.items.map(function (p) {
+        var imgs = (p.images || []).slice(0, 2).map(function (u) {
+          return '<img class="thumb" src="' + esc(u) + '" alt="" />';
+        }).join("");
+        return '<div class="card" data-id="' + esc(p.id) + '">'
+          + '<div class="top"><span class="who">' + esc(p.authorName) + '</span><span class="when">' + when(p.createdAt) + '</span></div>'
+          + '<div class="body">' + esc(String(p.content || "").slice(0, 400)) + '</div>'
+          + imgs
+          + '<div class="actions"><button class="danger" data-act="del">删除帖子</button></div></div>';
+      }).join("");
+      bindDelete("post/delete", "帖子");
+    }).catch(function (e) { $("list").innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
+  }
+
+  function renderComments() {
+    req("/admin/comments?limit=300").then(function (d) {
+      if (!d.items.length) { $("list").innerHTML = '<div class="empty">还没有评论</div>'; return; }
+      $("list").innerHTML = d.items.map(function (c) {
+        return '<div class="card" data-id="' + esc(c.id) + '">'
+          + '<div class="top"><span class="who">' + esc(c.authorName) + '</span><span class="when">' + when(c.createdAt) + '</span></div>'
+          + '<div class="body">' + esc(c.content) + '</div>'
+          + '<div class="chips"><span class="chip gray">' + (String(c.postId).indexOf("video:") === 0 ? "视频下" : "帖子下") + '</span></div>'
+          + '<div class="actions"><button class="danger" data-act="del">删除评论</button></div></div>';
+      }).join("");
+      bindDelete("comment/delete", "评论");
+    }).catch(function (e) { $("list").innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
+  }
+
+  function renderVideos() {
+    req("/admin/videos?limit=200").then(function (d) {
+      if (!d.items.length) { $("list").innerHTML = '<div class="empty">还没有视频</div>'; return; }
+      $("list").innerHTML = d.items.map(function (v) {
+        var cover = v.poster ? '<img class="thumb" src="' + esc(v.poster) + '" alt="" />' : "";
+        return '<div class="card" data-id="' + esc(v.id) + '">'
+          + '<div class="top"><span class="who">' + esc(v.title || "（无标题）") + '</span><span class="when">' + when(v.createdAt) + '</span></div>'
+          + '<div class="body">作者：' + esc(v.authorName || "?") + '</div>'
+          + cover
+          + '<div class="actions"><button class="danger" data-act="del">删除视频</button></div></div>';
+      }).join("");
+      bindDelete("video/delete", "视频");
+    }).catch(function (e) { $("list").innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
+  }
+
+  function renderUsers() {
+    req("/admin/users").then(function (d) {
+      $("list").innerHTML = d.items.slice().reverse().map(function (u) {
+        var status = u.banned ? '<span class="chip">已封禁</span>' : '<span class="chip gray">正常</span>';
+        var creator = u.creatorStatus === "approved" ? '<span class="chip">黄V</span>'
+          : u.creatorStatus === "pending" ? '<span class="chip gray">认证待审</span>'
+          : u.creatorStatus === "rejected" ? '<span class="chip gray">认证被拒</span>' : "";
+        var code = u.inviteCode ? '<span class="chip gray">' + esc(u.inviteCode) + '</span>' : "";
+        var acts = u.banned
+          ? '<button class="ok" data-act="unban">解除封禁</button>'
+          : '<button class="bad" data-act="ban">封禁</button>';
+        return '<div class="card" data-id="' + esc(u.id) + '" data-email="' + esc(u.email) + '">'
+          + '<div class="top"><span class="who">' + esc(u.nickname) + '</span><span class="when">' + when(u.createdAt) + '</span></div>'
+          + '<div class="body">' + esc(u.email) + '</div>'
+          + '<div class="chips">' + status + creator + code + '<span class="chip gray">帖子 ' + u.posts + '</span></div>'
+          + '<div class="actions">' + acts + '<button class="danger" data-act="del">删除账号</button></div></div>';
+      }).join("");
+      Array.prototype.forEach.call(document.querySelectorAll(".card[data-email]"), function (card) {
+        var email = card.getAttribute("data-email");
+        card.querySelectorAll("button").forEach(function (b) {
+          b.addEventListener("click", function () {
+            var act = b.getAttribute("data-act");
+            if (act === "del" && !confirm("删除账号 " + email + "？会连带清空其帖子，不可恢复")) return;
+            var path = act === "ban" ? "/admin/user/ban" : act === "unban" ? "/admin/user/unban" : "/admin/user/delete";
+            var body = act === "del" ? { email: email } : { userId: card.getAttribute("data-id"), email: email, id: card.getAttribute("data-id") };
+            req(path, { method: "POST", body: JSON.stringify(body) })
+              .then(function () { flash("已处理"); renderUsers(); loadOverview(); })
+              .catch(function (e) { flash(e.message); });
+          });
+        });
+      });
+    }).catch(function (e) { $("list").innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
+  }
+
+  function renderInvites() {
+    req("/admin/invites").then(function (d) {
+      var groups = { android: [], ios: [] };
+      d.items.forEach(function (i) { if (groups[i.group]) groups[i.group].push(i); });
+      var label = { android: "安卓", ios: "iOS" };
+      var html = Object.keys(groups).map(function (g) {
+        var list = groups[g];
+        var used = list.filter(function (i) { return i.usedBy; }).length;
+        var assigned = list.filter(function (i) { return !i.usedBy && i.assignedTo; }).length;
+        var free = list.length - used - assigned;
+        var rows = list.map(function (i) {
+          var st = i.usedBy ? '<span class="chip">已注册</span>'
+            : i.assignedTo ? '<span class="chip gray">已发 ' + esc(i.assignedTo) + '</span>'
+            : '<span class="chip gray">未发</span>';
+          var act = (!i.usedBy && i.assignedTo) ? '<button data-act="release">收回</button>' : "";
+          return '<div class="card" data-code="' + esc(i.code) + '">'
+            + '<div class="top"><span class="who" style="font-family:ui-monospace,monospace">' + esc(i.code) + '</span>' + st + '</div>'
+            + '<div class="body">' + (i.usedAt ? "注册于 " + when(i.usedAt) : i.assignedAt ? "发于 " + when(i.assignedAt) : "可用") + '</div>'
+            + (act ? '<div class="actions">' + act + '</div>' : '')
+            + '</div>';
+        }).join("");
+        return '<div class="sec-title">' + label[g] + ' · 共 ' + list.length + '，已注册 ' + used + '，已发未注册 ' + assigned + '，可用 ' + free + '</div>' + rows;
+      }).join("");
+      $("list").innerHTML = html;
+      Array.prototype.forEach.call(document.querySelectorAll(".card[data-code] button"), function (b) {
+        b.addEventListener("click", function () {
+          var code = b.closest(".card").getAttribute("data-code");
+          req("/admin/invite/release", { method: "POST", body: JSON.stringify({ code: code }) })
+            .then(function () { flash("已收回"); renderInvites(); })
+            .catch(function (e) { flash(e.message); });
+        });
+      });
+    }).catch(function (e) { $("list").innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
+  }
+
+  function renderSettings() {
+    $("list").innerHTML = '<div class="card"><div class="sec-title">改管理员密码</div>'
+      + '<div class="pwdbox" style="border:none;margin:0;padding:0">'
+      + '<input id="oldPw" type="password" placeholder="原密码" />'
+      + '<input id="newPw" type="password" placeholder="新密码（至少 8 位）" />'
+      + '<button id="pwdBtn">保存新密码</button></div>'
+      + '<div class="body" style="margin-top:10px;color:#8B7A7C">改完所有会话会失效，需要重新登录。</div></div>';
+    $("pwdBtn").addEventListener("click", function () {
+      var o = $("oldPw").value.trim(), n = $("newPw").value.trim();
+      if (!o || !n) { flash("两个都填一下"); return; }
+      req("/admin/password", { method: "POST", body: JSON.stringify({ oldPassword: o, newPassword: n }) })
+        .then(function () { flash("已更新，请重新登录"); setTimeout(logoutLocal, 1200); })
+        .catch(function (e) { flash(e.message); });
+    });
+  }
+
+  function bindDelete(path, label) {
+    Array.prototype.forEach.call(document.querySelectorAll(".card[data-id] button"), function (b) {
+      b.addEventListener("click", function () {
+        var card = b.closest(".card");
+        var id = card.getAttribute("data-id");
+        if (!confirm("确定删除这条" + label + "？")) return;
+        req("/admin/" + path, { method: "POST", body: JSON.stringify({ id: id }) })
+          .then(function () { card.style.display = "none"; flash("已删除"); loadOverview(); })
+          .catch(function (e) { flash(e.message); });
+      });
+    });
+  }
+
+  $("tabs").addEventListener("click", function (e) {
+    var t = e.target.closest("button[data-tab]");
+    if (t) switchTab(t.getAttribute("data-tab"));
+  });
+  $("loginBtn").addEventListener("click", login);
+  $("pw").addEventListener("keydown", function (e) { if (e.key === "Enter") login(); });
+  $("logoutBtn").addEventListener("click", logoutLocal);
+
+  if (token) {
+    enter();
+  } else {
+    $("login").style.display = "block";
+  }
+  setTimeout(function () {
+    if (location.search.indexOf("dbg") >= 0) {
+      var widest = null, max = 0;
+      document.querySelectorAll("*").forEach(function (el) {
+        var r = el.getBoundingClientRect();
+        if (r.right > max) { max = r.right; widest = el; }
+      });
+      document.title = "W=" + document.documentElement.scrollWidth + " IN=" + innerWidth +
+        " MAX=" + Math.round(max) + " EL=" + (widest ? widest.className || widest.tagName : "");
+    }
+  }, 800);
+</script>
+</body>
+</html>

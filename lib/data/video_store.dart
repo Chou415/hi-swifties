@@ -25,21 +25,24 @@ class VideoStore extends ChangeNotifier {
   final Set<String> _liked = {};
   final Set<String> _bookmarked = {};
 
+  /// 服务端回传的点赞数（以它为准，避免本地 +1 漂移）
+  final Map<String, int> _likes = {};
+
   bool _remote = false;
   String? _lastError;
 
   bool get isRemote => _remote;
   String? get lastError => _lastError;
 
-  /// 全部视频（已合并本机点赞/收藏状态）
+  /// 全部视频（点赞/收藏状态以 _liked / _bookmarked 为准，服务端值只用来初始化）
   List<VideoItem> get items {
     final base = _remote
         ? List<VideoItem>.from(_remoteItems)
         : <VideoItem>[..._userItems, ...VideoData.items];
     return base
         .map((v) => v.copyWith(
-              liked: _liked.contains(v.id) || v.liked,
-              bookmarked: _bookmarked.contains(v.id) || v.bookmarked,
+              liked: _liked.contains(v.id),
+              bookmarked: _bookmarked.contains(v.id),
             ))
         .toList();
   }
@@ -87,6 +90,20 @@ class VideoStore extends ChangeNotifier {
       ..clear()
       ..addAll(list
           .map((e) => VideoItem.fromJson((e as Map).cast<String, dynamic>())));
+    // 服务端的点赞/收藏状态是权威值，重新灌一遍，避免本地集合和线上对不上
+    for (final v in _remoteItems) {
+      if (v.liked) {
+        _liked.add(v.id);
+      } else {
+        _liked.remove(v.id);
+      }
+      if (v.bookmarked) {
+        _bookmarked.add(v.id);
+      } else {
+        _bookmarked.remove(v.id);
+      }
+    }
+    await _persistFlags();
     _remote = true;
     notifyListeners();
   }
@@ -199,47 +216,110 @@ class VideoStore extends ChangeNotifier {
     return item;
   }
 
-  /// 点赞 / 取消点赞，返回最新状态
+  /// 点赞 / 取消点赞，返回最新状态。失败会回滚，并把原因留在 lastError。
   Future<bool> toggleLike(String id) async {
-    final on = !_liked.contains(id);
-    if (on) {
-      _liked.add(id);
-    } else {
+    final wasLiked = _liked.contains(id);
+    final before = _likes[id];
+    if (wasLiked) {
       _liked.remove(id);
+    } else {
+      _liked.add(id);
+    }
+    if (before != null) {
+      _likes[id] = before + (wasLiked ? -1 : 1);
+      _applyLikes(id);
     }
     notifyListeners();
     await _persistFlags();
+
     if (ApiConfig.hasBackend) {
-      // 失败不阻断交互，下一次刷新会以服务端为准
       try {
-        await ApiClient.instance
-            .post('/api/videos/$id/like', {'liked': on});
-      } catch (e) {
-        debugPrint('[VideoStore] 点赞同步失败：$e');
+        final data = await ApiClient.instance.post('/api/videos/$id/like');
+        final map = data is Map ? data : const {};
+        final likedNow = map['liked'] == true;
+        if (likedNow) {
+          _liked.add(id);
+        } else {
+          _liked.remove(id);
+        }
+        final count = (map['likes'] as num?)?.toInt();
+        if (count != null) {
+          _likes[id] = count;
+          _applyLikes(id);
+        }
+        await _persistFlags();
+        notifyListeners();
+        return likedNow;
+      } on ApiException catch (e) {
+        if (wasLiked) {
+          _liked.add(id);
+        } else {
+          _liked.remove(id);
+        }
+        if (before != null) {
+          _likes[id] = before;
+          _applyLikes(id);
+        }
+        _lastError = e.message;
+        notifyListeners();
+        return wasLiked;
       }
     }
-    return on;
+    return _liked.contains(id);
   }
 
-  /// 收藏 / 取消收藏
+  /// 收藏 / 取消收藏，写回服务端；失败回滚。
   Future<bool> toggleBookmark(String id) async {
-    final on = !_bookmarked.contains(id);
-    if (on) {
-      _bookmarked.add(id);
-    } else {
+    final wasMarked = _bookmarked.contains(id);
+    if (wasMarked) {
       _bookmarked.remove(id);
+    } else {
+      _bookmarked.add(id);
     }
     notifyListeners();
     await _persistFlags();
-    return on;
+
+    if (ApiConfig.hasBackend) {
+      try {
+        final data = await ApiClient.instance.post('/api/videos/$id/bookmark');
+        final map = data is Map ? data : const {};
+        final on = map['bookmarked'] == true;
+        if (on) {
+          _bookmarked.add(id);
+        } else {
+          _bookmarked.remove(id);
+        }
+        await _persistFlags();
+        notifyListeners();
+        return on;
+      } on ApiException catch (e) {
+        if (wasMarked) {
+          _bookmarked.add(id);
+        } else {
+          _bookmarked.remove(id);
+        }
+        _lastError = e.message;
+        notifyListeners();
+        return wasMarked;
+      }
+    }
+    return _bookmarked.contains(id);
+  }
+
+  void _applyLikes(String id) {
+    for (var i = 0; i < _remoteItems.length; i++) {
+      if (_remoteItems[i].id == id) {
+        _remoteItems[i] = _remoteItems[i].copyWith(likes: _likes[id]);
+        break;
+      }
+    }
   }
 
   bool isLiked(String id) => _liked.contains(id);
   bool isBookmarked(String id) => _bookmarked.contains(id);
 
-  /// 计数展示：已点赞时 +1，给用户即时反馈
-  int likeCountOf(VideoItem v) =>
-      v.likes + (isLiked(v.id) && !v.liked ? 1 : 0);
+  /// 计数展示：服务端值已包含自己，直接返回，别再 +1 造成「点一次加两次」
+  int likeCountOf(VideoItem v) => _likes[v.id] ?? v.likes;
 
   /// 全部话题（按出现顺序去重）
   List<String> topics() {

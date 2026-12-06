@@ -28,6 +28,10 @@ import 'theme/app_colors.dart';
 import 'widgets/update_watcher.dart';
 import 'theme/app_theme.dart';
 
+/// 本地预览开关：`--dart-define=PREVIEW_HOME=true` 时跳过登录直奔主界面，
+/// 只用于截图验收，正式包不带这个 define。
+const bool kPreviewHome = bool.fromEnvironment('PREVIEW_HOME');
+
 /// Hi, Swifties —— Taylor Swift 粉丝站 Flutter App 入口
 ///
 /// 启动过程拆成两步：先立刻渲染一层品牌启动壳（保证任何情况下都不会白屏），
@@ -402,7 +406,9 @@ class HiSwiftiesApp extends StatelessWidget {
         theme: AppTheme.light,
         darkTheme: AppTheme.dark,
         themeMode: ThemeMode.system,
-        home: const UpdateWatcher(child: AuthGate()),
+        home: UpdateWatcher(
+          child: kPreviewHome ? const MainScaffold() : const AuthGate(),
+        ),
       ),
     );
   }
@@ -674,7 +680,7 @@ class _MainScaffoldState extends State<MainScaffold> {
   }
 }
 
-/// 悬浮圆角导航条：四个入口 + 中央渐变发布键
+/// 小红书式通栏底栏：白底 + 顶部细分割线 + 图标文字 + 中央红色发布键
 class _SoftBottomBar extends StatelessWidget {
   final int index;
   final ValueChanged<int> onSelect;
@@ -688,78 +694,79 @@ class _SoftBottomBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Web 端右下角有 Netlify 徽标（约 64px 高），把悬浮底栏整体抬高避开；
-    // APK 端没有徽标，也往上抬一点，避免贴着屏幕底边。
-    final bottomPad = kIsWeb ? 76.0 : 24.0;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(16, 0, 16, bottomPad),
-      child: Container(
-        height: 62,
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(24),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x1FDD8A90),
-              blurRadius: 18,
-              offset: Offset(0, 8),
-            ),
-          ],
-        ),
-        child: Row(
-          children: [
-            _NavItem(
-              icon: Icons.home_rounded,
-              active: index == 0,
-              onTap: () => onSelect(0),
-            ),
-            _NavItem(
-              icon: Icons.play_circle_fill_rounded,
-              active: index == 1,
-              onTap: () => onSelect(1),
-            ),
-            Expanded(
-              child: Center(
-                child: GestureDetector(
-                  onTap: onCompose,
-                  child: Container(
-                    width: 58,
-                    height: 42,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(21),
-                      gradient: const LinearGradient(
-                        colors: [
-                          Color(0xFFF2635F),
-                          Color(0xFFFF8A6A),
-                          Color(0xFFF58FB0),
-                        ],
-                      ),
-                      boxShadow: const [
-                        BoxShadow(
-                          color: Color(0x40F2635F),
-                          blurRadius: 14,
-                          offset: Offset(0, 5),
+    // 网页版底栏贴近屏幕底只留 10；安卓端按系统手势条 / 三键栏高度整体抬高，
+    // 不再让导航条压在手势条上。
+    final double safeBottom = kIsWeb ? 0.0 : MediaQuery.viewPaddingOf(context).bottom;
+    final double inset = kIsWeb ? 10.0 : (safeBottom > 0 ? safeBottom + 4.0 : 10.0);
+
+    return Container(
+      color: Colors.white,
+      padding: EdgeInsets.only(bottom: inset),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(height: 0.5, color: const Color(0xFFF0E4E6)),
+          SizedBox(
+            height: 54,
+            child: Row(
+              children: [
+                _NavItem(
+                  icon: Icons.home_outlined,
+                  activeIcon: Icons.home_rounded,
+                  label: '首页',
+                  active: index == 0,
+                  onTap: () => onSelect(0),
+                ),
+                _NavItem(
+                  icon: Icons.grid_view_rounded,
+                  activeIcon: Icons.grid_view_rounded,
+                  label: '社区',
+                  active: index == 1,
+                  onTap: () => onSelect(1),
+                ),
+                Expanded(
+                  child: Center(
+                    child: GestureDetector(
+                      onTap: onCompose,
+                      behavior: HitTestBehavior.opaque,
+                      child: Container(
+                        width: 52,
+                        height: 34,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFF2442),
+                          borderRadius: BorderRadius.circular(11),
+                          boxShadow: const [
+                            BoxShadow(
+                              color: Color(0x33FF2442),
+                              blurRadius: 10,
+                              offset: Offset(0, 3),
+                            ),
+                          ],
                         ),
-                      ],
+                        child: const Icon(Icons.add_rounded,
+                            color: Colors.white, size: 26),
+                      ),
                     ),
-                    child: const Icon(Icons.add_rounded,
-                        color: Colors.white, size: 26),
                   ),
                 ),
-              ),
+                _NavItem(
+                  icon: Icons.favorite_border_rounded,
+                  activeIcon: Icons.favorite_rounded,
+                  label: '关注',
+                  active: index == 2,
+                  onTap: () => onSelect(2),
+                ),
+                _NavItem(
+                  icon: Icons.person_outline_rounded,
+                  activeIcon: Icons.person_rounded,
+                  label: '我的',
+                  active: index == 3,
+                  onTap: () => onSelect(3),
+                ),
+              ],
             ),
-            _NavItem(
-              icon: Icons.favorite_rounded,
-              active: index == 2,
-              onTap: () => onSelect(2),
-            ),
-            _NavItem(
-              icon: Icons.person_rounded,
-              active: index == 3,
-              onTap: () => onSelect(3),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -767,27 +774,41 @@ class _SoftBottomBar extends StatelessWidget {
 
 class _NavItem extends StatelessWidget {
   final IconData icon;
+  final IconData activeIcon;
+  final String label;
   final bool active;
   final VoidCallback onTap;
 
   const _NavItem({
     required this.icon,
+    required this.activeIcon,
+    required this.label,
     required this.active,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
+    final color = active ? const Color(0xFFE5636E) : const Color(0xFF8E8288);
     return Expanded(
       child: GestureDetector(
         onTap: onTap,
         behavior: HitTestBehavior.opaque,
-        child: Center(
-          child: Icon(
-            icon,
-            size: 25,
-            color: active ? const Color(0xFFF2635F) : const Color(0xFFC9B4BC),
-          ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(active ? activeIcon : icon, size: 23, color: color),
+            const SizedBox(height: 2),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 10,
+                height: 1.1,
+                fontWeight: active ? FontWeight.w600 : FontWeight.w400,
+                color: color,
+              ),
+            ),
+          ],
         ),
       ),
     );

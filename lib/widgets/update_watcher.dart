@@ -40,6 +40,8 @@ class _UpdateWatcherState extends State<UpdateWatcher> {
     final rel = await service.check();
     if (!mounted || rel == null || !service.isNewer(rel)) return;
     _shown = true;
+    // 先悄悄把安装包下好，弹窗里用户直接就能点安装
+    service.prefetch(rel).ignore();
     await UpdateSheet.show(context, rel);
   }
 

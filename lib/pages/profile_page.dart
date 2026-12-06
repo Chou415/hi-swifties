@@ -1,9 +1,10 @@
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 
 import '../app_version.dart';
+import '../data/api_client.dart';
 import '../data/auth_api.dart';
+import '../services/native_bridge.dart';
 import '../data/auth_store.dart';
 import '../data/favorite_store.dart';
 import '../data/local_record_store.dart';
@@ -11,12 +12,16 @@ import '../main.dart';
 import '../models/post.dart';
 import '../models/video_item.dart';
 import '../services/app_update.dart';
+import '../services/diag_log.dart';
+import '../services/ip_location.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_spacing.dart';
 import '../widgets/app_image.dart';
 import '../widgets/ui_kit.dart';
 import '../widgets/update_sheet.dart';
 import 'auth_page.dart';
 import 'badges_page.dart';
+import 'compose_post_page.dart';
 import 'edit_profile_page.dart';
 import 'faq_page.dart';
 import 'favorites_page.dart';
@@ -39,6 +44,39 @@ class ProfilePage extends StatefulWidget {
 }
 
 class _ProfilePageState extends State<ProfilePage> {
+  /// 作品 / 视频 / 图文，对应小红书那排内容 tab
+  int _contentTab = 0;
+  static const List<String> _contentTabs = ['作品', '视频', '图文'];
+
+  /// 自己的 Swiftie 号，登录后从 /auth/me 拉
+  String _mySid = '';
+
+  /// 公网 IP 归属地（省市），拿不到就留空显示占位
+  String _ipCity = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSid();
+    _loadIpCity();
+  }
+
+  Future<void> _loadIpCity() async {
+    final city = await IpLocation.resolve();
+    if (mounted && city.isNotEmpty) setState(() => _ipCity = city);
+  }
+
+  Future<void> _loadSid() async {
+    if ((ApiClient.instance.token ?? '').isEmpty) return;
+    try {
+      final data = await ApiClient.instance.get('/auth/me');
+      final user = data is Map ? data['user'] : null;
+      final sid = user is Map ? user['sid']?.toString() ?? '' : '';
+      if (mounted && sid.isNotEmpty) setState(() => _mySid = sid);
+    } catch (_) {
+      // 拿不到号就先占位，不影响页面其它功能
+    }
+  }
   Future<void> _open(Widget page) async {
     await Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
     if (mounted) setState(() {});
@@ -104,202 +142,329 @@ class _ProfilePageState extends State<ProfilePage> {
         .toList();
     final myMedia = <Object>[...myPosts, ...myVideos];
 
+    final likeTotal = myPosts.fold<int>(0, (a, p) => a + p.likes) +
+        myVideos.fold<int>(0, (a, v) => a + v.likes);
+    final tabItems = _contentTab == 0
+        ? myMedia
+        : (_contentTab == 1 ? myVideos : myPosts);
+
     return Scaffold(
       backgroundColor: AppColors.pageBg,
       body: SafeArea(
         bottom: false,
         child: ListView(
-          padding: EdgeInsets.only(bottom: kIsWeb ? 172 : 110),
+          padding: EdgeInsets.only(bottom: bottomNavInset(context)),
           children: [
-            // 标题栏
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 12, 18, 0),
-              child: Row(
-                children: [
-                  const Text(
-                    '我的',
-                    style: TextStyle(
-                      fontSize: 25,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                  const Spacer(),
-                  RefreshGhostButton(
-                    onRefresh: () async {
-                      await auth.refreshRemoteUser();
-                      if (mounted) setState(() {});
-                    },
-                  ),
-                  const SizedBox(width: 9),
-                  CircleGhostButton(
-                    icon: Icons.search,
-                    onTap: () => _open(const SearchPage()),
-                  ),
-                  const SizedBox(width: 9),
-                  CircleGhostButton(
-                    icon: Icons.notifications_none,
-                    onTap: () => _open(const BadgesPage()),
-                  ),
-                  const SizedBox(width: 9),
-                  CircleGhostButton(
-                    icon: Icons.menu,
-                    onTap: () => _moreSheet(context),
-                  ),
-                ],
+            // ——— 头图 + 资料（小红书式：大图打底、白色文字、数据一排）———
+            Container(
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  colors: AppColors.backgroundGradient,
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                borderRadius:
+                    BorderRadius.vertical(bottom: Radius.circular(26)),
               ),
-            ),
-            const SizedBox(height: 18),
-            // 头像 + 名字 + 编辑
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 18),
-              child: Row(
-                children: [
-                  ClipOval(
-                    child: avatarPath.isEmpty
-                        ? Container(
-                            width: 68,
-                            height: 68,
-                            color: AppColors.primaryLight,
-                            child: const Icon(Icons.person,
-                                color: AppColors.primary, size: 30),
-                          )
-                        : AppImage(path: avatarPath, width: 68, height: 68),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Flexible(
-                              child: Text(
-                                nickname,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 19,
-                                  fontWeight: FontWeight.w700,
-                                  color: AppColors.textPrimary,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 5),
-                            Icon(
-                              Icons.verified,
-                              size: 15,
-                              color: (remote?.creator ?? false)
-                                  ? const Color(0xFFF2B01E)
-                                  : const Color(0xFF4C9AFF),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          '@${(account?.email ?? remote?.email ?? 'swiftie').split('@').first}',
-                          style: const TextStyle(
-                            fontSize: 12.5,
-                            color: AppColors.textHint,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  CircleGhostButton(
-                    icon: Icons.edit_outlined,
-                    onTap: (account == null && remote == null) ? null : _editProfile,
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 14),
-            // 信息行
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 18),
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 20),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _InfoLine(icon: Icons.chat_bubble_outline, text: bio),
-                  const SizedBox(height: 8),
-                  _InfoLine(
-                    icon: Icons.camera_alt_outlined,
-                    text: 'Swiftie · 2006 – 2026',
+                  Row(
+                    children: [
+                      GestureDetector(
+                        onTap: () => _moreSheet(context),
+                        behavior: HitTestBehavior.opaque,
+                        child: const Padding(
+                          padding: EdgeInsets.all(4),
+                          child: Icon(Icons.menu_rounded,
+                              color: Colors.white, size: 24),
+                        ),
+                      ),
+                      const Spacer(),
+                      GestureDetector(
+                        onTap: (account == null && remote == null)
+                            ? null
+                            : _editProfile,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 7),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.22),
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.42),
+                              width: 0.8,
+                            ),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.edit_outlined,
+                                  size: 13, color: Colors.white),
+                              SizedBox(width: 5),
+                              Text(
+                                '编辑资料',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      GestureDetector(
+                        onTap: () => _open(const BadgesPage()),
+                        behavior: HitTestBehavior.opaque,
+                        child: const Padding(
+                          padding: EdgeInsets.all(4),
+                          child: Icon(Icons.workspace_premium_outlined,
+                              color: Colors.white, size: 22),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 20),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(2.5),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.9),
+                          shape: BoxShape.circle,
+                        ),
+                        child: ClipOval(
+                          child: avatarPath.isEmpty
+                              ? Container(
+                                  width: 70,
+                                  height: 70,
+                                  color: AppColors.primaryLight,
+                                  child: const Icon(Icons.person,
+                                      color: AppColors.primary, size: 32),
+                                )
+                              : AppImage(
+                                  path: avatarPath, width: 70, height: 70),
+                        ),
+                      ),
+                      const SizedBox(width: 13),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    nickname,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 21,
+                                      fontWeight: FontWeight.w700,
+                                      color: Colors.white,
+                                      letterSpacing: 0.2,
+                                    ),
+                                  ),
+                                ),
+                                if (remote?.creator == true) ...[
+                                  const SizedBox(width: 4),
+                                  const Icon(Icons.verified,
+                                      size: 15, color: Color(0xFFFFE08A)),
+                                ],
+                              ],
+                            ),
+                            const SizedBox(height: 5),
+                            Text(
+                              'Swiftie 号 ${_mySid.isEmpty ? "登录后生成" : _mySid}',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: Colors.white.withValues(alpha: 0.9),
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'IP 属地 ${_ipCity.isEmpty ? '—' : _ipCity}',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: Colors.white.withValues(alpha: 0.78),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      _HeaderStat(
+                        value: '${provider.follow.follows.length}',
+                        label: '关注',
+                      ),
+                      const SizedBox(width: 20),
+                      _HeaderStat(
+                        value:
+                            '${remote?.followers ?? provider.follow.followers.length}',
+                        label: '粉丝',
+                      ),
+                      const SizedBox(width: 20),
+                      _HeaderStat(value: '$likeTotal', label: '获赞'),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    bio,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      height: 1.5,
+                      color: Colors.white.withValues(alpha: 0.92),
+                    ),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 16),
-            // 数据条
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: SoftCard(
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                radius: 18,
+            // ——— 三枚功能卡（浏览记录 / 稿件 / 小工具）———
+            Transform.translate(
+              offset: const Offset(0, -16),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14),
                 child: Row(
                   children: [
-                    _StatCell(
-                      value: '${myPosts.length + myVideos.length}',
-                      label: '帖子',
-                      onTap: () {},
+                    _ToolCard(
+                      icon: Icons.history_rounded,
+                      title: '浏览记录',
+                      sub: '看过的作品',
+                      onTap: () => _open(const HistoryPage()),
                     ),
-                    _divider(),
-                    _StatCell(
-                      value:
-                          '${remote?.followers ?? provider.follow.followers.length}',
-                      label: '粉丝',
-                      onTap: () {},
+                    const SizedBox(width: 8),
+                    _ToolCard(
+                      icon: Icons.folder_open_rounded,
+                      title: '我的稿件',
+                      sub: '草稿 · 已发布',
+                      onTap: () => _open(const ManageManuscriptsPage()),
                     ),
-                    _divider(),
-                    _StatCell(
-                      value: '${provider.follow.follows.length}',
-                      label: '关注',
-                      onTap: () {},
+                    const SizedBox(width: 8),
+                    _ToolCard(
+                      icon: Icons.widgets_outlined,
+                      title: '小工具',
+                      sub: '积分 · 更多玩法',
+                      onTap: () => _moreSheet(context),
                     ),
                   ],
                 ),
               ),
             ),
-            const SizedBox(height: 16),
-            // 黄V资深创作者
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: _CreatorCard(auth: auth, remote: remote),
-            ),
-            const SizedBox(height: 16),
-            // 媒体格子
-            if (myMedia.isNotEmpty) ...[
-              SizedBox(
-                height: 108,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  itemCount: myMedia.length,
-                  separatorBuilder: (_, __) => const SizedBox(width: 10),
-                  itemBuilder: (_, i) {
-                    final m = myMedia[i];
-                    if (m is Post) {
-                      return GestureDetector(
-                        onTap: () => _open(PostDetailPage(post: m)),
-                        child: _MediaTile(
-                          image: m.images.isNotEmpty ? m.images.first : null,
-                          label: m.tag ?? '帖子',
-                        ),
-                      );
-                    }
-                    final v = m as VideoItem;
-                    return GestureDetector(
-                      onTap: () => _open(VideoFeedPage(
-                        videos: provider.videos.items,
-                        initialIndex: provider.videos.items.indexOf(v),
-                      )),
-                      child: _MediaTile(image: v.coverAsset, label: v.type.label),
-                    );
-                  },
-                ),
+            // ——— 内容区：tab + 双列瀑布 ———
+            Container(
+              margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(20),
+                boxShadow: AppSpacing.cardShadow,
               ),
-              const SizedBox(height: 18),
-            ],
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(6, 2, 6, 0),
+                    child: Row(
+                      children: [
+                        for (int i = 0; i < _contentTabs.length; i++)
+                          GestureDetector(
+                            onTap: () => setState(() => _contentTab = i),
+                            behavior: HitTestBehavior.opaque,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 12, vertical: 10),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    _contentTabs[i],
+                                    style: TextStyle(
+                                      fontSize: 14.5,
+                                      fontWeight: _contentTab == i
+                                          ? FontWeight.w700
+                                          : FontWeight.w500,
+                                      color: _contentTab == i
+                                          ? AppColors.textPrimary
+                                          : AppColors.textHint,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 5),
+                                  Container(
+                                    height: 3,
+                                    width: 18,
+                                    decoration: BoxDecoration(
+                                      color: _contentTab == i
+                                          ? AppColors.primary
+                                          : Colors.transparent,
+                                      borderRadius: BorderRadius.circular(2),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        const Spacer(),
+                        IconButton(
+                          tooltip: '搜索',
+                          onPressed: () => _open(const SearchPage()),
+                          icon: const Icon(Icons.search,
+                              size: 21, color: AppColors.textHint),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Divider(height: 1, color: Color(0xFFF4EAEB)),
+                  if (tabItems.isEmpty)
+                    _publishPrompt()
+                  else
+                    GridView.builder(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      padding: const EdgeInsets.fromLTRB(10, 10, 10, 6),
+                      gridDelegate:
+                          const SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: 2,
+                        mainAxisSpacing: 8,
+                        crossAxisSpacing: 8,
+                        childAspectRatio: 0.8,
+                      ),
+                      itemCount: tabItems.length,
+                      itemBuilder: (context, i) {
+                        final m = tabItems[i];
+                        if (m is Post) {
+                          return _WorkTile(
+                            image: m.images.isNotEmpty ? m.images.first : null,
+                            label: m.tag ?? '图文',
+                            badge: '${m.likes}',
+                            onTap: () => _open(PostDetailPage(post: m)),
+                          );
+                        }
+                        final v = m as VideoItem;
+                        return _WorkTile(
+                          image: v.coverAsset.isEmpty ? null : v.coverAsset,
+                          label: v.type.label,
+                          badge: '${v.plays}',
+                          isVideo: true,
+                          onTap: () => _open(VideoFeedPage(
+                            videos: provider.videos.items,
+                            initialIndex:
+                                provider.videos.items.indexOf(v),
+                          )),
+                        );
+                      },
+                    ),
+                  const SizedBox(height: 8),
+                ],
+              ),
+            ),
             // 功能入口 · 按用途分组，别一屏堆一长条
             _EntryGroup(
               title: '创作',
@@ -368,6 +533,12 @@ class _ProfilePageState extends State<ProfilePage> {
                   onLongPress: () => _open(const ReleaseAdminPage()),
                 ),
                 _Entry(
+                  icon: Icons.bug_report_outlined,
+                  title: '诊断日志',
+                  trailing: DiagLog.length == 0 ? '暂无记录' : '${DiagLog.length} 条',
+                  onTap: _showDiag,
+                ),
+                _Entry(
                   icon: Icons.help_outline_rounded,
                   title: '常见问题',
                   trailing: '图文不显示、帖子丢了看这里',
@@ -433,6 +604,123 @@ class _ProfilePageState extends State<ProfilePage> {
     );
   }
 
+  /// 内容区空态：小红书那条「分享你的日常」引导
+  Widget _publishPrompt() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 14, 12, 6),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(12, 12, 10, 12),
+        decoration: BoxDecoration(
+          color: const Color(0xFFFBF3F4),
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                color: AppColors.primaryLight,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: const Icon(Icons.auto_awesome,
+                  size: 18, color: AppColors.primary),
+            ),
+            const SizedBox(width: 10),
+            const Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '分享你的魔法日常',
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                  SizedBox(height: 3),
+                  Text(
+                    '发第一条作品，让同好找到你',
+                    style:
+                        TextStyle(fontSize: 11.5, color: AppColors.textHint),
+                  ),
+                ],
+              ),
+            ),
+            GestureDetector(
+              onTap: () => _open(const ComposePostPage()),
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                decoration: BoxDecoration(
+                  color: AppColors.primary,
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                child: const Text(
+                  '去发布',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 诊断日志：把最近的选图/上传失败原因摊开，可一键复制发给站长
+  void _showDiag() {
+    final text = DiagLog.dump();
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('诊断日志'),
+        content: SizedBox(
+          width: double.maxFinite,
+          height: 320,
+          child: SingleChildScrollView(
+            child: SelectableText(
+              text,
+              style: const TextStyle(fontSize: 12, height: 1.5),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              DiagLog.clear();
+              Navigator.of(ctx).pop();
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('已清空诊断记录')),
+              );
+            },
+            child: const Text('清空'),
+          ),
+          TextButton(
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: text));
+              if (!ctx.mounted) return;
+              Navigator.of(ctx).pop();
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('已复制，可以直接发给站长')),
+              );
+            },
+            child: const Text('复制'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('关闭'),
+          ),
+        ],
+      ),
+    );
+  }
+
   /// 手动检查更新：有新版本弹下载弹窗，没有就给个「已是最新」的提示
   Future<void> _checkUpdate() async {
     if (!AppUpdateService.instance.supported) {
@@ -479,6 +767,7 @@ class _ProfilePageState extends State<ProfilePage> {
       '耗时：${res.millis} ms',
       '当前安装：v$kAppVersion（build $kAppBuild）',
       if (ApiConfig.hasRuntimeOverride) '注意：本机填过地址 ${ApiConfig.runtimeBase}，会盖掉默认地址',
+      if (ApiConfig.probeError != null) '启动探测：${ApiConfig.probeError}',
     ];
     showDialog<void>(
       context: context,
@@ -488,6 +777,14 @@ class _ProfilePageState extends State<ProfilePage> {
           child: Text(lines.join('\n'), style: const TextStyle(fontSize: 13, height: 1.6)),
         ),
         actions: [
+          TextButton(
+            onPressed: () async {
+              final b = res.base.isEmpty ? ApiConfig.productionBase : res.base;
+              await NativeBridge.openUrl('$b/download/');
+              if (ctx.mounted) Navigator.of(ctx).pop();
+            },
+            child: const Text('浏览器下载'),
+          ),
           TextButton(
             onPressed: () async {
               await Clipboard.setData(ClipboardData(text: lines.join('\n')));
@@ -919,6 +1216,177 @@ class _Entry extends StatelessWidget {
               ),
             const SizedBox(width: 4),
             Icon(Icons.chevron_right, size: 18, color: AppColors.textHint),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 头图里的一个数据格
+class _HeaderStat extends StatelessWidget {
+  const _HeaderStat({required this.value, required this.label});
+
+  final String value;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
+      children: [
+        Text(
+          value,
+          style: const TextStyle(
+            fontSize: 17,
+            fontWeight: FontWeight.w700,
+            color: Colors.white,
+          ),
+        ),
+        const SizedBox(width: 4),
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 11.5,
+            color: Colors.white.withValues(alpha: 0.8),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// 头图下方三枚功能卡
+class _ToolCard extends StatelessWidget {
+  const _ToolCard({
+    required this.icon,
+    required this.title,
+    required this.sub,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String sub;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(11, 11, 11, 11),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(14),
+            boxShadow: AppSpacing.cardShadow,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(icon, size: 19, color: AppColors.textSecondary),
+              const SizedBox(height: 8),
+              Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                sub,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style:
+                    const TextStyle(fontSize: 10.5, color: AppColors.textHint),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 双列瀑布里的一张作品卡
+class _WorkTile extends StatelessWidget {
+  const _WorkTile({
+    required this.image,
+    required this.label,
+    required this.badge,
+    required this.onTap,
+    this.isVideo = false,
+  });
+
+  final String? image;
+  final String label;
+  final String badge;
+  final bool isVideo;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(10),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (image == null || image!.isEmpty)
+              Container(color: AppColors.primaryLight)
+            else
+              AppImage(path: image),
+            const DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Colors.transparent, Color(0xAA000000)],
+                  stops: [0.55, 1],
+                ),
+              ),
+            ),
+            if (isVideo)
+              const Positioned(
+                top: 7,
+                right: 7,
+                child: Icon(Icons.play_circle_fill,
+                    size: 18, color: Colors.white70),
+              ),
+            Positioned(
+              left: 8,
+              right: 8,
+              bottom: 7,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  const Icon(Icons.favorite, size: 10, color: Colors.white70),
+                  const SizedBox(width: 3),
+                  Text(
+                    badge,
+                    style: const TextStyle(color: Colors.white, fontSize: 10.5),
+                  ),
+                ],
+              ),
+            ),
           ],
         ),
       ),

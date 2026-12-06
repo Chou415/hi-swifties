@@ -225,7 +225,7 @@ class _ComposePostPageState extends State<ComposePostPage> {
         _busy = false;
         _uploadHint = null;
       });
-      _toast('图片没传上去，先检查网络再发一次（图太大的话换一张）');
+      _toast('图片没传上去：${ImageUploadService.lastError ?? '网络异常'}');
       return;
     }
 

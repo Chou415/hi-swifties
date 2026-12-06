@@ -69,6 +69,27 @@
     <div class="sub">LOADING</div>
   </div>
 
+  <script>
+    // 旧版 Service Worker 会把上一版资源咬住，导致更新后打开仍是白屏。
+    // 这里做一次性自愈：注销旧 SW、清空 cache，然后重载一次。
+    (function () {
+      try {
+        var KEY = 'sw-rescue-2.9.8-a';
+        if (localStorage.getItem(KEY) === '1') return;
+        localStorage.setItem(KEY, '1');
+        if (window.caches && caches.keys) {
+          caches.keys().then(function (ks) { ks.forEach(function (k) { caches.delete(k); }); });
+        }
+        if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+          navigator.serviceWorker.getRegistrations().then(function (rs) {
+            if (!rs || !rs.length) return;
+            Promise.all(rs.map(function (r) { return r.unregister(); }))
+              .then(function () { location.reload(); });
+          });
+        }
+      } catch (e) {}
+    })();
+  </script>
   <script src="flutter_bootstrap.js" async></script>
   <script>
     (function () {
@@ -82,7 +103,26 @@
         setTimeout(function () { el.remove(); }, 500);
       }
       window.addEventListener('flutter-first-frame', hideBoot);
-      window.addEventListener('load', function () { setTimeout(hideBoot, 2600); });
+
+      // 能力检测：没有 WebAssembly 就画不出界面，直接说清楚，别让用户对着白屏。
+      var wasmOk = false;
+      try {
+        wasmOk = typeof WebAssembly === 'object' &&
+          WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]));
+      } catch (e) { wasmOk = false; }
+      if (!wasmOk) {
+        var sub0 = document.querySelector('#boot .sub');
+        if (sub0) sub0.textContent = '当前浏览器不支持 WebAssembly，请用 Chrome / Edge / Safari 打开';
+        done = true;
+        return;
+      }
+
+      // 兜底提示：一直没出首帧，说明卡在下载或网络，给出可执行的话。
+      setTimeout(function () {
+        if (done) return;
+        var sub = document.querySelector('#boot .sub');
+        if (sub) sub.textContent = '还在加载…网络慢会久一点，下拉刷新可重试';
+      }, 15000);
     })();
   </script>
 </body>

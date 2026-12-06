@@ -1,5 +1,14 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'app_colors.dart';
+
+/// 底部通栏导航的实际占用高度（含系统手势条 / 三键栏安全区）。
+/// 页面滚动内容据此留白，避免最后一条被导航条压住。
+double bottomNavInset(BuildContext context) {
+  final safe = kIsWeb ? 0.0 : MediaQuery.viewPaddingOf(context).bottom;
+  final inset = kIsWeb ? 10.0 : (safe > 0 ? safe + 4.0 : 10.0);
+  return 54.0 + inset + 10.0;
+}
 
 /// Hi, Swifties 间距 / 圆角 / 字号规范
 class AppSpacing {

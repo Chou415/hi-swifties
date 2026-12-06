@@ -8,6 +8,8 @@ class AppTheme {
 
   static ThemeData get light => ThemeData(
         useMaterial3: true,
+        // 全局中文字体走本地内置的 Noto Sans SC，Web 端不再依赖 fonts.gstatic.com
+        fontFamily: AppTextStyles.fontFamilyZH,
         brightness: Brightness.light,
         scaffoldBackgroundColor: AppColors.pageBg,
         colorScheme: ColorScheme.fromSeed(
@@ -63,6 +65,7 @@ class AppTheme {
 
   static ThemeData get dark => ThemeData(
         useMaterial3: true,
+        fontFamily: AppTextStyles.fontFamilyZH,
         brightness: Brightness.dark,
         scaffoldBackgroundColor: AppColors.darkBg,
         colorScheme: ColorScheme.fromSeed(

@@ -1,14 +1,15 @@
 import 'package:flutter/material.dart';
 
-import '../data/comment_store.dart';
 import '../data/follow_store.dart';
 import '../main.dart';
-import '../models/comment.dart';
 import '../models/video_item.dart';
 import '../services/native_bridge.dart';
+import '../services/video_share.dart';
 import '../theme/app_colors.dart';
 import '../utils/video_url.dart';
 import '../widgets/app_image.dart';
+import '../widgets/video_comments_sheet.dart';
+import 'user_profile_page.dart';
 import 'video_player_page.dart';
 
 /// 沉浸式视频流（小红书式）。
@@ -155,12 +156,29 @@ class _VideoFeedPageState extends State<VideoFeedPage> {
     );
   }
 
+  /// 点评论：能内播的视频直接进播放页、自动开播并弹出评论区；
+  /// 外链视频（B 站等）还是只弹评论面板。
   void _openComments(VideoItem video) {
+    final videos = ListenableProvider.of(context).videos;
+    final url = videos.playUrl(video);
+    if (VideoUrl.isPlayable(url)) {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => VideoPlayerPage(
+            video: video,
+            startWithComments: true,
+          ),
+        ),
+      ).then((_) {
+        if (mounted) setState(() {});
+      });
+      return;
+    }
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => _CommentSheet(video: video),
+      builder: (_) => VideoCommentsSheet(video: video),
     ).then((_) {
       if (mounted) setState(() {});
     });
@@ -264,8 +282,11 @@ class _VideoSlide extends StatelessWidget {
     final liked = videos.isLiked(video.id) || video.liked;
     final bookmarked = videos.isBookmarked(video.id) || video.bookmarked;
     final following = follow.isFollowing(video.authorId, video.authorName);
-    final commentCount = provider.comments.countForPost('video:${video.id}') +
-        video.commentCount;
+    final loadedComments =
+        provider.comments.countForPost('video:${video.id}');
+    // 本地还没拉过评论时用服务端下发的总数，避免显示 0
+    final commentCount =
+        loadedComments > 0 ? loadedComments : video.commentCount;
 
     return GestureDetector(
       onTap: () => _play(context),
@@ -459,17 +480,37 @@ class _VideoSlide extends StatelessWidget {
                     clipBehavior: Clip.none,
                     alignment: Alignment.topCenter,
                     children: [
-                      CircleAvatar(
-                        radius: 25,
-                        backgroundColor: Colors.white24,
-                        child: Text(
-                          video.authorName.isNotEmpty
-                              ? video.authorName.substring(0, 1)
-                              : 'S',
-                          style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 18,
-                              fontWeight: FontWeight.w700),
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => UserProfilePage(
+                              authorId: video.authorId,
+                              authorName: video.authorName,
+                              avatar: video.authorAvatar,
+                            ),
+                          ),
+                        ),
+                        child: ClipOval(
+                          child: video.authorAvatar.trim().isEmpty
+                              ? CircleAvatar(
+                                  radius: 25,
+                                  backgroundColor: Colors.white24,
+                                  child: Text(
+                                    video.authorName.isNotEmpty
+                                        ? video.authorName.substring(0, 1)
+                                        : 'S',
+                                    style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 18,
+                                        fontWeight: FontWeight.w700),
+                                  ),
+                                )
+                              : AppImage(
+                                  path: video.authorAvatar,
+                                  width: 50,
+                                  height: 50,
+                                ),
                         ),
                       ),
                       Positioned(
@@ -544,7 +585,7 @@ class _VideoSlide extends StatelessWidget {
                 _ActItem(
                   icon: Icons.ios_share,
                   label: '分享',
-                  onTap: () => _play(context),
+                  onTap: () => shareVideo(context, video),
                 ),
               ],
             ),
@@ -615,167 +656,3 @@ class _ActItem extends StatelessWidget {
 }
 
 /// 视频评论面板（复用社区评论仓库，用 video:<id> 作为归属键）
-class _CommentSheet extends StatefulWidget {
-  final VideoItem video;
-
-  const _CommentSheet({required this.video});
-
-  @override
-  State<_CommentSheet> createState() => _CommentSheetState();
-}
-
-class _CommentSheetState extends State<_CommentSheet> {
-  final _controller = TextEditingController();
-  bool _sending = false;
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  Future<void> _send() async {
-    final text = _controller.text.trim();
-    if (text.isEmpty || _sending) return;
-    final provider = ListenableProvider.of(context);
-    setState(() => _sending = true);
-    try {
-      await provider.comments.addComment(
-        postId: 'video:${widget.video.id}',
-        authorName: provider.user.nickname.isEmpty
-            ? 'Swifties'
-            : provider.user.nickname,
-        content: text,
-      );
-      _controller.clear();
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('发送失败：$e')));
-      }
-    } finally {
-      if (mounted) setState(() => _sending = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final provider = ListenableProvider.of(context);
-    final CommentStore store = provider.comments;
-    final list = store.rootComments('video:${widget.video.id}');
-
-    return Container(
-      height: MediaQuery.of(context).size.height * 0.62,
-      decoration: const BoxDecoration(
-        color: Color(0xFF1C161A),
-        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
-      ),
-      child: Column(
-        children: [
-          const SizedBox(height: 10),
-          Container(
-            width: 36,
-            height: 4,
-            decoration: BoxDecoration(
-              color: Colors.white24,
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10),
-            child: Text(
-              '${list.length} 条评论',
-              style: const TextStyle(
-                  color: Colors.white, fontSize: 14, fontWeight: FontWeight.w600),
-            ),
-          ),
-          const Divider(height: 1, color: Colors.white12),
-          Expanded(
-            child: list.isEmpty
-                ? const Center(
-                    child: Text('还没有评论，来说两句',
-                        style: TextStyle(color: Colors.white38, fontSize: 13)),
-                  )
-                : ListView.separated(
-                    padding: const EdgeInsets.all(14),
-                    itemCount: list.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 14),
-                    itemBuilder: (context, i) {
-                      final Comment c = list[i];
-                      return Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          CircleAvatar(
-                            radius: 16,
-                            backgroundColor: Colors.white24,
-                            child: Text(
-                              c.authorName.isNotEmpty
-                                  ? c.authorName.substring(0, 1)
-                                  : 'S',
-                              style: const TextStyle(
-                                  color: Colors.white, fontSize: 12),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(c.authorName,
-                                    style: const TextStyle(
-                                        color: Colors.white70, fontSize: 12)),
-                                const SizedBox(height: 3),
-                                Text(c.content,
-                                    style: const TextStyle(
-                                        color: Colors.white, fontSize: 14)),
-                                const SizedBox(height: 3),
-                                Text(c.timeText,
-                                    style: const TextStyle(
-                                        color: Colors.white38, fontSize: 11)),
-                              ],
-                            ),
-                          ),
-                        ],
-                      );
-                    },
-                  ),
-          ),
-          SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _controller,
-                      style: const TextStyle(color: Colors.white),
-                      decoration: InputDecoration(
-                        hintText: '说点什么…',
-                        hintStyle: const TextStyle(color: Colors.white38),
-                        filled: true,
-                        fillColor: Colors.white10,
-                        contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 14, vertical: 10),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(20),
-                          borderSide: BorderSide.none,
-                        ),
-                      ),
-                      onSubmitted: (_) => _send(),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  IconButton(
-                    onPressed: _sending ? null : _send,
-                    icon: const Icon(Icons.send, color: AppColors.primarySoft),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}

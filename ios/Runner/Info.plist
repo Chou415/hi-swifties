@@ -26,11 +26,22 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
-	<!-- 后端目前是局域网 http，测试包放开 ATS；正式上架前改成 https 并删掉这一段 -->
+	<!-- 后端已迁到 https://hi-swifties.43-134-216-151.sslip.io。
+	     这里不再全局放开明文 http：只允许本机/局域网调试地址，外网只走 https。 -->
 	<key>NSAppTransportSecurity</key>
 	<dict>
-		<key>NSAllowsArbitraryLoads</key>
+		<key>NSAllowsLocalNetworking</key>
 		<true/>
+		<key>NSExceptionDomains</key>
+		<dict>
+			<key>43-134-216-151.sslip.io</key>
+			<dict>
+				<key>NSExceptionRequiresForwardSecrecy</key>
+				<false/>
+				<key>NSIncludesSubdomains</key>
+				<true/>
+			</dict>
+		</dict>
 	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>需要连接局域网内的 Hi, Swifties 服务端，以同步社区动态与资讯。</string>

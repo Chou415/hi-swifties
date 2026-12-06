@@ -8,6 +8,7 @@ Widget? buildLocalFileImage(
   double? width,
   double? height,
   BoxFit fit = BoxFit.cover,
+  int? cacheWidth,
   Widget Function()? onError,
 }) {
   if (path.trim().isEmpty) return null;
@@ -16,6 +17,7 @@ Widget? buildLocalFileImage(
     width: width,
     height: height,
     fit: fit,
+    cacheWidth: cacheWidth,
     errorBuilder: (_, __, ___) => onError?.call() ?? const SizedBox.shrink(),
   );
 }

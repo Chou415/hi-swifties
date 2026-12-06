@@ -10,6 +10,7 @@ import '../widgets/app_image.dart';
 import 'album_detail_page.dart';
 import 'compose_album_page.dart';
 import 'search_page.dart';
+import 'lover_house_page.dart';
 
 /// 专辑博物馆 · 专辑时间轴（含用户投稿的专辑数据）
 class AlbumMuseumPage extends StatefulWidget {
@@ -99,6 +100,68 @@ class _AlbumMuseumPageState extends State<AlbumMuseumPage> {
                         ],
                       ),
                     ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.gapCard),
+            // Lover House 3D 小屋入口
+            GestureDetector(
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const LoverHousePage()),
+              ),
+              child: Container(
+                padding: const EdgeInsets.all(AppSpacing.paddingCard),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [Color(0xFFE5636E), Color(0xFFB565D8)],
+                  ),
+                  borderRadius: BorderRadius.circular(AppSpacing.radiusCard),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x33E5636E),
+                      blurRadius: 18,
+                      offset: Offset(0, 8),
+                    ),
+                  ],
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 54,
+                      height: 54,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.18),
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: const Icon(Icons.cottage_rounded,
+                          color: Colors.white, size: 28),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: const [
+                          Text(
+                            'Lover House · 3D',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 17,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          SizedBox(height: 4),
+                          Text(
+                            '走进粉色小屋，12 个时代房间',
+                            style: TextStyle(color: Colors.white70, fontSize: 12.5),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Icon(Icons.arrow_forward_ios_rounded,
+                        color: Colors.white, size: 16),
                   ],
                 ),
               ),

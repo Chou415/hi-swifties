@@ -1,7 +1,9 @@
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
+import '../data/api_client.dart';
+import '../data/auth_api.dart';
 import '../data/follow_store.dart';
+import '../data/social_api.dart';
 import '../main.dart';
 import '../models/post.dart';
 import '../models/video_item.dart';
@@ -10,6 +12,8 @@ import '../theme/app_spacing.dart';
 import '../widgets/app_image.dart';
 import '../widgets/ui_kit.dart';
 import '../widgets/video_card.dart';
+import 'chat_page.dart';
+import 'find_user_page.dart';
 import 'post_detail_page.dart';
 import 'video_feed_page.dart';
 
@@ -26,7 +30,73 @@ class FollowPage extends StatefulWidget {
 
 class _FollowPageState extends State<FollowPage>
     with SingleTickerProviderStateMixin {
-  late final TabController _tab = TabController(length: 2, vsync: this);
+  late final TabController _tab = TabController(length: 2, vsync: this)
+    ..addListener(_onTabChanged);
+
+  /// 私信会话（消息 tab 顶部）
+  List<DmConversation> _conversations = const [];
+  bool _dmLoading = false;
+  String? _dmError;
+
+  bool get _loggedIn => (ApiClient.instance.token ?? '').isNotEmpty;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadConversations());
+  }
+
+  void _onTabChanged() {
+    // 从动态切到消息时刷新一次会话，别停在旧数据
+    if (_tab.index == 1 && !_tab.indexIsChanging) _loadConversations();
+  }
+
+  Future<void> _loadConversations() async {
+    if (!_loggedIn || !mounted) return;
+    setState(() {
+      _dmLoading = true;
+      _dmError = null;
+    });
+    try {
+      final list = await SocialApi.conversations();
+      if (!mounted) return;
+      setState(() {
+        _conversations = list;
+        _dmLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _dmLoading = false;
+        _dmError = e is ApiException ? e.message : '私信列表加载失败';
+      });
+    }
+  }
+
+  void _openFindUser() {
+    Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => const FindUserPage()))
+        .then((_) {
+      if (mounted) {
+        setState(() {});
+        _loadConversations();
+      }
+    });
+  }
+
+  void _openChat(DmConversation c) {
+    Navigator.of(context)
+        .push(MaterialPageRoute(
+          builder: (_) => ChatPage(
+            peerId: c.peerId,
+            peerName: c.peerName,
+            peerAvatar: c.peerAvatar,
+          ),
+        ))
+        .then((_) {
+      if (mounted) _loadConversations();
+    });
+  }
 
   @override
   void dispose() {
@@ -54,9 +124,15 @@ class _FollowPageState extends State<FollowPage>
       appBar: AppBar(
         title: const Text('关注'),
         actions: [
+          IconButton(
+            tooltip: '找人 / 私信',
+            onPressed: _openFindUser,
+            icon: const Icon(Icons.person_add_alt_1_outlined),
+          ),
           RefreshIconAction(
             onRefresh: () async {
               await follow.refresh();
+              await _loadConversations();
               if (mounted) setState(() {});
             },
           ),
@@ -166,10 +242,12 @@ class _FollowPageState extends State<FollowPage>
     bool hasFollow,
   ) {
     if (!hasFollow) {
-      return const _Empty(
+      return _Empty(
         icon: Icons.favorite_border,
         title: '还没关注任何人',
-        hint: '在社区刷到喜欢的视频，点右侧头像的「+」就能关注',
+        hint: '在社区刷到喜欢的视频，点右侧头像的「+」就能关注；\n也可以按 Swiftie 号直接搜人',
+        action: '搜人加好友',
+        onTap: _openFindUser,
       );
     }
     if (videos.isEmpty && posts.isEmpty) {
@@ -184,7 +262,7 @@ class _FollowPageState extends State<FollowPage>
     final total = videos.length + posts.length;
     return ListView.separated(
       padding: EdgeInsets.all(AppSpacing.paddingPage)
-          .copyWith(bottom: kIsWeb ? 172 : AppSpacing.paddingPage),
+          .copyWith(bottom: bottomNavInset(context) + 8),
       itemCount: total,
       separatorBuilder: (_, __) => const SizedBox(height: AppSpacing.gapCard),
       itemBuilder: (context, i) {
@@ -210,8 +288,61 @@ class _FollowPageState extends State<FollowPage>
     final followers = follow.followers;
     return ListView(
       padding: EdgeInsets.all(AppSpacing.paddingPage)
-          .copyWith(bottom: kIsWeb ? 172 : AppSpacing.paddingPage),
+          .copyWith(bottom: bottomNavInset(context) + 8),
       children: [
+        // ——— 私信 ———
+        Row(
+          children: [
+            Text('私信', style: AppTextStyles.titleCardStyle(context)),
+            const Spacer(),
+            GestureDetector(
+              onTap: _openFindUser,
+              child: const Row(
+                children: [
+                  Icon(Icons.person_search_rounded,
+                      size: 15, color: AppColors.primary),
+                  SizedBox(width: 4),
+                  Text(
+                    '找人聊天',
+                    style: TextStyle(fontSize: 12.5, color: AppColors.primary),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        if (!_loggedIn)
+          _DmHint(
+            text: '登录后就能和站里的 Swiftie 私信',
+            action: '去登录',
+            onTap: _openFindUser,
+          )
+        else if (_dmLoading && _conversations.isEmpty)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 18),
+            child: Center(
+              child: SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+            ),
+          )
+        else if (_dmError != null)
+          _DmHint(text: _dmError!, action: '重试', onTap: _loadConversations)
+        else if (_conversations.isEmpty)
+          _DmHint(
+            text: '还没有私信。搜个 Swiftie 号，打个招呼吧',
+            action: '找人',
+            onTap: _openFindUser,
+          )
+        else
+          for (final c in _conversations) _ConversationTile(
+            conversation: c,
+            onTap: () => _openChat(c),
+          ),
+        const SizedBox(height: 18),
         if (followers.isEmpty)
           const _Empty(
             icon: Icons.notifications_none,
@@ -273,8 +404,16 @@ class _Empty extends StatelessWidget {
   final IconData icon;
   final String title;
   final String hint;
+  final String? action;
+  final VoidCallback? onTap;
 
-  const _Empty({required this.icon, required this.title, required this.hint});
+  const _Empty({
+    required this.icon,
+    required this.title,
+    required this.hint,
+    this.action,
+    this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -293,6 +432,158 @@ class _Empty extends StatelessWidget {
               textAlign: TextAlign.center,
               style: AppTextStyles.captionStyle(context),
             ),
+            if (action != null) ...[
+              const SizedBox(height: 16),
+              GestureDetector(
+                onTap: onTap,
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
+                  decoration: BoxDecoration(
+                    color: AppColors.primary,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    action!,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 私信区块的占位提示（未登录 / 空 / 出错）
+class _DmHint extends StatelessWidget {
+  const _DmHint({required this.text, required this.action, required this.onTap});
+
+  final String text;
+  final String action;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+      decoration: BoxDecoration(
+        color: Theme.of(context).cardTheme.color,
+        borderRadius: BorderRadius.circular(AppSpacing.radiusCard),
+        border: Border.all(color: const Color(0xFFF3E7E9)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.chat_bubble_outline_rounded,
+              size: 18, color: AppColors.primarySoft),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              text,
+              style: AppTextStyles.captionStyle(context),
+            ),
+          ),
+          GestureDetector(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+              child: Text(
+                action,
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.primary,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 一条私信会话
+class _ConversationTile extends StatelessWidget {
+  const _ConversationTile({required this.conversation, required this.onTap});
+
+  final DmConversation conversation;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = conversation;
+    return GestureDetector(
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 8),
+        padding: const EdgeInsets.fromLTRB(10, 9, 12, 9),
+        decoration: BoxDecoration(
+          color: Theme.of(context).cardTheme.color,
+          borderRadius: BorderRadius.circular(AppSpacing.radiusCard),
+        ),
+        child: Row(
+          children: [
+            ClipOval(
+              child: c.peerAvatar.isEmpty
+                  ? Container(
+                      width: 42,
+                      height: 42,
+                      color: AppColors.primaryLight,
+                      child: const Icon(Icons.person,
+                          size: 22, color: AppColors.primary),
+                    )
+                  : AppImage(path: c.peerAvatar, width: 42, height: 42),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    c.peerName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    '${c.lastFromMe ? "我：" : ""}${c.lastText}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                        fontSize: 12.5, color: AppColors.textHint),
+                  ),
+                ],
+              ),
+            ),
+            if (c.unread > 0)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: AppColors.primary,
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: Text(
+                  '${c.unread}',
+                  style: const TextStyle(
+                      fontSize: 10, color: Colors.white, height: 1.2),
+                ),
+              )
+            else
+              const Icon(Icons.chevron_right,
+                  size: 18, color: Color(0xFFD9C7CB)),
           ],
         ),
       ),

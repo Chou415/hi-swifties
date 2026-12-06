@@ -136,6 +136,16 @@ class _PostDetailPageState extends State<PostDetailPage> {
       },
     );
     if (!mounted) return;
+    if (ImageUploadService.hasLocal(images) && ImageUploadService.canUpload) {
+      setState(() {
+        _sending = false;
+        _sendHint = null;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('图片没传上去：${ImageUploadService.lastError ?? '网络异常'}'),
+      ));
+      return;
+    }
     if (_images.isNotEmpty) setState(() => _sendHint = '发送中…');
 
     try {
@@ -422,7 +432,13 @@ class _PostDetailPageState extends State<PostDetailPage> {
                   final pending = store.toggleLike(widget.post.id);
                   if (mounted) setState(() {});
                   await pending;
-                  if (mounted) setState(() {});
+                  if (!mounted) return;
+                  setState(() {});
+                  final err = store.takeActionError();
+                  if (err != null) {
+                    ScaffoldMessenger.of(context)
+                        .showSnackBar(SnackBar(content: Text(err)));
+                  }
                 },
               ),
               _DetailAction(
@@ -439,8 +455,9 @@ class _PostDetailPageState extends State<PostDetailPage> {
                   final added = await pending;
                   if (!mounted) return;
                   setState(() {});
+                  final err = store.takeActionError();
                   ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text(added ? '已收藏这条帖子' : '已取消收藏')),
+                    SnackBar(content: Text(err ?? (added ? '已收藏这条帖子' : '已取消收藏'))),
                   );
                 },
               ),

@@ -5,6 +5,7 @@ import '../data/favorite_store.dart';
 import '../data/local_record_store.dart';
 import '../main.dart';
 import '../models/album.dart';
+import '../services/music_link.dart';
 import '../services/native_bridge.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
@@ -151,8 +152,24 @@ class _AlbumDetailPageState extends State<AlbumDetailPage> {
                   contentPadding: EdgeInsets.zero,
                   leading: Text('${t.order}'),
                   title: Text(t.name, style: AppTextStyles.bodyStyle(context)),
-                  trailing:
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
                       Text(t.duration, style: AppTextStyles.captionStyle(context)),
+                      const SizedBox(width: 4),
+                      IconButton(
+                        visualDensity: VisualDensity.compact,
+                        tooltip: '去正版平台听',
+                        icon: Icon(Icons.play_circle_outline,
+                            size: 20, color: Theme.of(context).colorScheme.primary),
+                        onPressed: () => MusicLink.showPlatformSheet(
+                          context,
+                          track: t.name,
+                          album: album.title,
+                        ),
+                      ),
+                    ],
+                  ),
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(
                       builder: (_) =>
@@ -191,14 +208,15 @@ class _AlbumDetailPageState extends State<AlbumDetailPage> {
               ),
             ),
             IconButton(
-              onPressed: () => NativeBridge.openUrl(_neteaseUrl),
-              icon: const Icon(Icons.ios_share),
+              tooltip: '网易云音乐',
+              onPressed: () => MusicLink.openNetease('${album.title} Taylor Swift'),
+              icon: const Icon(Icons.forum_outlined),
               color: Theme.of(context).colorScheme.outline,
             ),
             ElevatedButton.icon(
-              onPressed: () => NativeBridge.openUrl(_neteaseUrl),
+              onPressed: () => MusicLink.openQQ('${album.title} Taylor Swift'),
               icon: const Icon(Icons.play_arrow, size: 18),
-              label: const Text('去网易云收听'),
+              label: const Text('在 QQ 音乐收听'),
             ),
           ],
         ),

@@ -55,9 +55,22 @@ class _ComposeNewsPageState extends State<ComposeNewsPage> {
     final news = provider.news;
 
     // 封面先上传，换成可跨设备访问的地址（未接后端时保留本地路径）
-    final cover = _coverPath.isEmpty
-        ? ''
-        : (await ImageUploadService.upload(_coverPath)) ?? _coverPath;
+    String cover = '';
+    if (_coverPath.isNotEmpty) {
+      final uploaded = await ImageUploadService.upload(_coverPath);
+      if (uploaded == null && ImageUploadService.canUpload) {
+        if (!mounted) return;
+        setState(() {
+          _busy = false;
+          _uploadHint = null;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('封面上传失败：${ImageUploadService.lastError ?? '未知原因'}'),
+        ));
+        return;
+      }
+      cover = uploaded ?? _coverPath;
+    }
     if (!mounted) return;
     if (_coverPath.isNotEmpty) setState(() => _uploadHint = '发布中…');
 

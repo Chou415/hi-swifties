@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>领取内测邀请码 · Hi, Swifties</title>
+<style>
+  :root {
+    --primary: #E5636E;
+    --soft: #F7B8BE;
+    --light: #FDE3E5;
+    --bg: #FDF6F7;
+    --ink: #2C2224;
+    --muted: #8B7A7C;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    padding: 28px 18px calc(32px + env(safe-area-inset-bottom));
+    background: radial-gradient(120% 70% at 50% 0%, var(--light) 0%, var(--bg) 55%, #fff 100%);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+    color: var(--ink);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  .wrap { width: 100%; max-width: 440px; }
+  .brand { text-align: center; margin-bottom: 22px; }
+  .brand .logo {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 54px; height: 54px; border-radius: 16px; margin-bottom: 12px;
+    background: linear-gradient(135deg, #F0808A, #E5636E);
+    color: #fff; font-size: 24px; font-weight: 700; letter-spacing: -1px;
+    box-shadow: 0 8px 20px rgba(229, 99, 110, .28);
+  }
+  .brand h1 { font-size: 19px; margin: 0 0 6px; letter-spacing: .2px; }
+  .brand p { font-size: 13px; color: var(--muted); margin: 0; line-height: 1.6; }
+
+  .card {
+    background: #fff;
+    border-radius: 18px;
+    padding: 20px;
+    box-shadow: 0 10px 30px rgba(229, 99, 110, .10);
+    border: 1px solid rgba(229, 99, 110, .08);
+  }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 0 0 8px; font-weight: 500; }
+  input {
+    width: 100%;
+    height: 46px;
+    padding: 0 14px;
+    font-size: 15px;
+    border: 1px solid #EFDADD;
+    border-radius: 12px;
+    background: #FFFBFB;
+    outline: none;
+    color: var(--ink);
+    transition: border-color .15s, box-shadow .15s;
+  }
+  input:focus { border-color: var(--soft); box-shadow: 0 0 0 3px rgba(229, 99, 110, .10); }
+  .row { margin-bottom: 14px; }
+
+  .seg { display: flex; gap: 8px; }
+  .seg button {
+    flex: 1; height: 44px; border-radius: 12px; cursor: pointer;
+    border: 1px solid #EFDADD; background: #FFFBFB; color: #6E5C5E;
+    font-size: 14px; font-family: inherit; transition: all .15s;
+  }
+  .seg button.on {
+    background: linear-gradient(135deg, #F0808A, var(--primary));
+    color: #fff; border-color: transparent;
+    box-shadow: 0 6px 16px rgba(229, 99, 110, .25);
+  }
+
+  .submit {
+    width: 100%; height: 50px; margin-top: 4px;
+    border: none; border-radius: 14px; cursor: pointer;
+    background: linear-gradient(135deg, #F0808A, var(--primary));
+    color: #fff; font-size: 16px; font-weight: 600; font-family: inherit;
+    box-shadow: 0 10px 24px rgba(229, 99, 110, .30);
+    transition: transform .12s, opacity .15s;
+  }
+  .submit:active { transform: scale(.98); }
+  .submit[disabled] { opacity: .6; }
+
+  .msg { margin-top: 12px; font-size: 13px; color: var(--primary); text-align: center; min-height: 18px; }
+
+  .result { display: none; }
+  .result.show { display: block; }
+  .codebox {
+    margin: 6px 0 14px;
+    padding: 22px 14px;
+    border-radius: 16px;
+    background: linear-gradient(135deg, #FFF1F2, #FFF7F4);
+    border: 1px dashed var(--soft);
+    text-align: center;
+  }
+  .codebox .code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 30px; font-weight: 700; letter-spacing: 3px;
+    color: var(--primary); word-break: break-all;
+  }
+  .codebox .hint { font-size: 12px; color: var(--muted); margin-top: 8px; }
+
+  .copy {
+    width: 100%; height: 46px; border-radius: 12px; cursor: pointer;
+    border: 1px solid var(--primary); background: #fff; color: var(--primary);
+    font-size: 15px; font-weight: 600; font-family: inherit; margin-bottom: 10px;
+  }
+  .copy.done { background: var(--primary); color: #fff; }
+
+  .steps { margin: 16px 0 0; padding: 0; list-style: none; }
+  .steps li {
+    display: flex; gap: 10px; font-size: 13.5px; line-height: 1.7;
+    color: #4A3C3E; margin-bottom: 10px;
+  }
+  .steps li b {
+    flex: none; width: 20px; height: 20px; border-radius: 50%;
+    background: var(--light); color: var(--primary);
+    font-size: 12px; display: flex; align-items: center; justify-content: center;
+  }
+  .foot { text-align: center; font-size: 12px; color: #B3A4A6; margin-top: 18px; line-height: 1.8; }
+  a { color: var(--primary); text-decoration: none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="brand">
+    <div class="logo">Hi</div>
+    <h1>领取你的内测邀请码</h1>
+    <p>填个称呼，码自动发给你，不用再等站长一个个复制</p>
+  </div>
+
+  <div class="card" id="formCard">
+    <div class="row">
+      <label>称呼（用来对账，用同一个就好）</label>
+      <input id="name" placeholder="比如：小许 / Syrup" autocomplete="off" maxlength="20" />
+    </div>
+    <div class="row">
+      <label>领哪个渠道的码</label>
+      <div class="seg">
+        <button type="button" class="on" data-group="android">安卓</button>
+        <button type="button" data-group="ios">iOS</button>
+      </div>
+    </div>
+    <div class="row">
+      <label>领取口令</label>
+      <input id="token" placeholder="找站长要" autocomplete="off" />
+    </div>
+    <button class="submit" id="go">领 取 我 的 码</button>
+    <div class="msg" id="msg"></div>
+  </div>
+
+  <div class="card result" id="result">
+    <div class="codebox">
+      <div class="code" id="code">—</div>
+      <div class="hint" id="left"></div>
+    </div>
+    <button class="copy" id="copy">复制邀请码</button>
+    <ul class="steps">
+      <li><b>1</b><span>先下载安装包：<a href="/download/">点这里打开安装页</a>（安卓 63MB，iOS 走签名）</span></li>
+      <li><b>2</b><span>打开 App 进「注册」，邮箱 + 密码，邀请码填上面这串</span></li>
+      <li><b>3</b><span>注册完直接用邮箱密码登录；已经是会员的话不用再注册</span></li>
+    </ul>
+    <div class="msg" id="msg2"></div>
+  </div>
+
+  <div class="foot">每码只能用一次 · 丢了码就用同一个称呼再领一次<br />Hi, Swifties 内测</div>
+</div>
+
+<script>
+  var group = "android";
+  var lastCode = "";
+
+  document.querySelectorAll(".seg button").forEach(function (b) {
+    b.addEventListener("click", function () {
+      document.querySelectorAll(".seg button").forEach(function (x) { x.classList.remove("on"); });
+      b.classList.add("on");
+      group = b.getAttribute("data-group");
+    });
+  });
+
+  var msg = document.getElementById("msg");
+  var msg2 = document.getElementById("msg2");
+  var go = document.getElementById("go");
+
+  go.addEventListener("click", function () {
+    var name = document.getElementById("name").value.trim();
+    var token = document.getElementById("token").value.trim();
+    if (!name) { msg.textContent = "先填个称呼吧"; return; }
+    if (!token) { msg.textContent = "还要填领取口令"; return; }
+    go.disabled = true;
+    msg.textContent = "正在分配…";
+    fetch("/api/invite/claim", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: name, token: token, group: group })
+    }).then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+      .then(function (res) {
+        go.disabled = false;
+        if (!res.ok || !res.d.ok) {
+          msg.textContent = res.d.message || "领取失败，稍后再试";
+          return;
+        }
+        lastCode = res.d.code;
+        document.getElementById("code").textContent = res.d.code;
+        var leftText = res.d.reused
+          ? "这是你之前领到的码，别丢；剩下 " + res.d.left + " 个"
+          : "这个码归你了；本渠道还剩 " + res.d.left + " 个";
+        if (res.d.used) leftText = "这个码已经用过了，说明你注册成功，直接登录就行";
+        document.getElementById("left").textContent = leftText;
+        document.getElementById("formCard").style.display = "none";
+        document.getElementById("result").classList.add("show");
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      })
+      .catch(function () {
+        go.disabled = false;
+        msg.textContent = "网络不太顺，再点一次试试";
+      });
+  });
+
+  var copy = document.getElementById("copy");
+  copy.addEventListener("click", function () {
+    if (!lastCode) return;
+    var done = function () {
+      copy.textContent = "已复制 ✓";
+      copy.classList.add("done");
+      setTimeout(function () { copy.textContent = "复制邀请码"; copy.classList.remove("done"); }, 1800);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(lastCode).then(done, function () { fallback(); });
+    } else { fallback(); }
+    function fallback() {
+      var ta = document.createElement("textarea");
+      ta.value = lastCode; ta.style.position = "fixed"; ta.style.opacity = "0";
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand("copy"); done(); } catch (e) { msg2.textContent = "长按上面的码手动复制"; }
+      document.body.removeChild(ta);
+    }
+  });
+</script>
+</body>
+</html>
