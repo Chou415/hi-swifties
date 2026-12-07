@@ -24,6 +24,8 @@ import 'pages/news_page.dart';
 import 'pages/profile_page.dart';
 import 'pages/splash_page.dart';
 import 'pages/video_edit_page.dart';
+import 'services/image_prep.dart';
+import 'data/image_upload.dart';
 import 'theme/app_colors.dart';
 import 'widgets/update_watcher.dart';
 import 'theme/app_theme.dart';
@@ -146,6 +148,34 @@ class _BootstrapGateState extends State<BootstrapGate> {
           );
         } catch (e) {
           debugPrint('[启动] 补齐服务端资料失败：$e');
+        }
+
+        // 服务端没头像、本机有：补传一次，别让「换个手机头像就没了」重演
+        try {
+          final remoteAvatar = (remoteUser.avatar ?? '').trim();
+          final localAvatar = user.avatarPath;
+          if (remoteAvatar.isEmpty &&
+              localAvatar.isNotEmpty &&
+              !localAvatar.startsWith('http') &&
+              !localAvatar.startsWith('assets/') &&
+              ImageUploadService.canUpload) {
+            final prepared = await prepareImageForUpload(localAvatar);
+            final url = prepared == null
+                ? await ImageUploadService.upload(localAvatar)
+                : await ImageUploadService.uploadBytes(prepared.bytes, mime: prepared.mime);
+            if (url != null) {
+              await auth.updateRemoteProfile(avatar: url);
+              await user.saveProfile(
+                nickname: user.nickname,
+                bio: user.bio,
+                avatarPath: url,
+                coverPath: user.coverPath,
+              );
+              debugPrint('[启动] 本机头像已补传到服务器');
+            }
+          }
+        } catch (e) {
+          debugPrint('[启动] 头像补传失败：$e');
         }
       }
       await _load('投稿专辑', userAlbums.load);
@@ -605,12 +635,12 @@ class _MainScaffoldState extends State<MainScaffold> {
   Widget build(BuildContext context) {
     // 桌面/平板访问时收成手机宽度居中，避免内容被无限拉宽
     return ColoredBox(
-      color: AppColors.pageBg,
+      color: Theme.of(context).scaffoldBackgroundColor,
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 480),
           child: Scaffold(
-            backgroundColor: AppColors.pageBg,
+            backgroundColor: Theme.of(context).scaffoldBackgroundColor,
             extendBody: true,
             body: IndexedStack(index: _index, children: _pages),
             bottomNavigationBar: _SoftBottomBar(
@@ -627,7 +657,7 @@ class _MainScaffoldState extends State<MainScaffold> {
   void _compose() {
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.sheet(context),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -638,12 +668,12 @@ class _MainScaffoldState extends State<MainScaffold> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
+              Text(
                 '发布',
                 style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w700,
-                  color: AppColors.textPrimary,
+                  color: Theme.of(context).colorScheme.onSurface,
                 ),
               ),
               const SizedBox(height: 12),
@@ -851,10 +881,10 @@ class _ComposeTile extends StatelessWidget {
             const SizedBox(height: 8),
             Text(
               title,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w600,
-                color: AppColors.textPrimary,
+                color: Theme.of(context).colorScheme.onSurface,
               ),
             ),
             const SizedBox(height: 2),

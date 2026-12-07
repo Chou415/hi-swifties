@@ -44,6 +44,9 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
   bool _loading = true;
   String? _error;
 
+  /// 播放计数只报一次，重试/切集也不重复加
+  bool _counted = false;
+
   /// 初始化看门狗：网络卡住时别让转圈一直转下去
   Timer? _watchdog;
   static const Duration _initTimeout = Duration(seconds: 20);
@@ -137,6 +140,11 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
   void _onTick() {
     if (!mounted) return;
     final c = _controller;
+    if (!_counted && c != null && c.value.isInitialized && c.value.isPlaying && c.value.position > const Duration(milliseconds: 300)) {
+      _counted = true;
+      final store = ListenableProvider.of(context).videos;
+      store.countPlay(widget.video.id);
+    }
     if (c != null && c.value.isInitialized) {
       // 快播到结尾就清掉续播位置，下次从头来
       final dur = c.value.duration;

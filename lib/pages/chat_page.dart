@@ -119,7 +119,7 @@ class _ChatPageState extends State<ChatPage> {
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
     return Scaffold(
-      backgroundColor: AppColors.pageBg,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
         titleSpacing: 0,
         title: Row(
@@ -220,9 +220,13 @@ class _ChatPageState extends State<ChatPage> {
         ),
         Container(
           padding: EdgeInsets.fromLTRB(12, 8, 12, 8 + bottomInset),
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            border: Border(top: BorderSide(color: Color(0xFFF0E6E8))),
+          decoration: BoxDecoration(
+            color: AppColors.card(context),
+            border: Border(
+              top: BorderSide(
+                color: Theme.of(context).dividerColor.withValues(alpha: 0.35),
+              ),
+            ),
           ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.end,
@@ -341,7 +345,7 @@ class _Bubble extends StatelessWidget {
       margin: const EdgeInsets.symmetric(vertical: 3),
       padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
       decoration: BoxDecoration(
-        color: mine ? AppColors.primary : Colors.white,
+        color: mine ? AppColors.primary : AppColors.card(context),
         borderRadius: BorderRadius.only(
           topLeft: const Radius.circular(16),
           topRight: const Radius.circular(16),

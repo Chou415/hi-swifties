@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../services/app_update.dart';
+import '../theme/app_colors.dart';
 import 'ui_kit.dart';
 
 /// 应用内更新的弹窗：展示版本说明 → 后台下载进度 → 一键调起安装。
@@ -102,7 +103,7 @@ class _UpdateSheetState extends State<UpdateSheet> {
   Widget build(BuildContext context) {
     final rel = widget.release;
     return Dialog(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.sheet(context),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       insetPadding: const EdgeInsets.symmetric(horizontal: 28),
       child: ValueListenableBuilder<double>(
@@ -141,7 +142,8 @@ class _UpdateSheetState extends State<UpdateSheet> {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            'v${rel.version}${rel.sizeText.isEmpty ? '' : ' · ${rel.sizeText}'}',
+                            'v${rel.version}${rel.sizeText.isEmpty ? '' : ' · ${rel.sizeText}'}'
+                            '   当前 ${AppUpdateService.instance.installedLabel}',
                             style: const TextStyle(fontSize: 12.5, color: Color(0xFF9A8A8D)),
                           ),
                         ],
@@ -155,7 +157,7 @@ class _UpdateSheetState extends State<UpdateSheet> {
                     width: double.infinity,
                     padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFFDF3F3),
+                      color: AppColors.card(context),
                       borderRadius: BorderRadius.circular(14),
                     ),
                     child: Column(

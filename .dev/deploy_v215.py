@@ -5,6 +5,8 @@ files=[
  ("/home/user/Doubao/chats/38457177712692994/hi-swifties/build/web/main.dart.js","/tmp/main.dart.js"),
  ("/home/user/Doubao/chats/38457177712692994/hi-swifties/build/web/version.json","/tmp/version.json"),
  ("/home/user/Doubao/chats/38457177712692994/hi-swifties/build/web/sw.js","/tmp/sw.js"),
+ ("/home/user/Doubao/chats/38457177712692994/hi-swifties/build/web/index.html","/tmp/index.html"),
+ ("/home/user/Doubao/chats/38457177712692994/hi-swifties/build/web/flutter_bootstrap.js","/tmp/flutter_bootstrap.js"),
 ]
 c=paramiko.SSHClient(); c.set_missing_host_key_policy(paramiko.AutoAddPolicy())
 c.connect(HOST,port=22,username=USER,password=PWD,timeout=25,banner_timeout=30,auth_timeout=30)
@@ -16,6 +18,8 @@ cmd=("cp /tmp/core.js /opt/hi-swifties/core.js && "
      "cp /tmp/main.dart.js /opt/hi-swifties/public/main.dart.js && "
      "cp /tmp/version.json /opt/hi-swifties/public/version.json && "
      "cp /tmp/sw.js /opt/hi-swifties/public/sw.js && "
+     "cp /tmp/index.html /opt/hi-swifties/public/index.html && "
+     "cp /tmp/flutter_bootstrap.js /opt/hi-swifties/public/flutter_bootstrap.js && "
      "chown ubuntu:ubuntu /opt/hi-swifties/core.js && "
      "systemctl restart hi-swifties && sleep 2 && "
      "systemctl is-active hi-swifties && "

@@ -138,6 +138,7 @@ class AppUpdateService {
 
   /// 查线上版本，并把失败原因、耗时、用的地址一起带出来。
   Future<UpdateCheck> checkDetailed() async {
+    await ensureInstalledVersion();
     final first = await _attempt(ApiConfig.baseUrl);
     if (first.ok) return first;
     // 手填地址残留导致连不上时，自动试一次编译期默认地址并清掉旧缓存
@@ -311,10 +312,48 @@ class AppUpdateService {
     }
   }
 
-  /// 是否比当前安装的版本新。build 号优先，缺失时退回字符串比较。
+  /// 真实安装的版本号/构建号：启动时从系统读一次，读不到才用常量兜底
+  static String installedVersion = kAppVersion;
+  static int installedBuild = kAppBuild;
+  static bool _versionResolved = false;
+
+  /// 供界面展示，例如「2.9.18 (49)」
+  String get installedLabel => '$installedVersion ($installedBuild)';
+
+  /// 首次使用时向系统要一次真实版本，避免常量没跟着 pubspec 更新导致「永远提示更新」
+  Future<void> ensureInstalledVersion() async {
+    if (_versionResolved || kIsWeb) return;
+    _versionResolved = true;
+    final info = await NativeBridge.installedAppVersion();
+    if (info == null) return;
+    final v = info['version'];
+    final b = info['build'];
+    if (v is String && v.trim().isNotEmpty) installedVersion = v.trim();
+    if (b is num && b > 0) installedBuild = b.toInt();
+    debugPrint('[更新] 本机实际版本 $installedLabel');
+  }
+
+  /// 是否比当前安装的版本新：版本号先比，同版本号再看构建号。
   bool isNewer(AppRelease rel) {
-    if (rel.build > 0 && kAppBuild > 0) return rel.build > kAppBuild;
-    return rel.version != kAppVersion;
+    final cur = installedVersion.isEmpty ? kAppVersion : installedVersion;
+    final curBuild = installedBuild > 0 ? installedBuild : kAppBuild;
+    if (rel.version != cur) {
+      return _compareVersion(rel.version, cur) > 0;
+    }
+    if (rel.build > 0 && curBuild > 0) return rel.build > curBuild;
+    return false;
+  }
+
+  /// 逐段比较 2.9.19 > 2.9.18；非法段按 0 处理
+  int _compareVersion(String a, String b) {
+    final pa = a.split('.'), pb = b.split('.');
+    final n = pa.length > pb.length ? pa.length : pb.length;
+    for (var i = 0; i < n; i++) {
+      final x = i < pa.length ? (int.tryParse(pa[i]) ?? 0) : 0;
+      final y = i < pb.length ? (int.tryParse(pb[i]) ?? 0) : 0;
+      if (x != y) return x > y ? 1 : -1;
+    }
+    return 0;
   }
 
   /// 当前平台是否支持应用内更新（仅安卓）。

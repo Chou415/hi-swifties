@@ -105,8 +105,8 @@ class CommentStore extends ChangeNotifier {
 
   bool isLiked(String commentId) => _liked.contains(commentId);
 
-  int likesOf(Comment comment) =>
-      _likes[comment.id] ?? comment.likes + (isLiked(comment.id) ? 1 : 0);
+  int likesOf(Comment comment) => _likes[comment.id] ??
+      (comment.likes + (_remote ? 0 : (isLiked(comment.id) ? 1 : 0)));
 
   Future<Comment> addComment({
     required String postId,

@@ -172,10 +172,10 @@ class _ReleaseAdminPageState extends State<ReleaseAdminPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.pageBg,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
         title: const Text('版本发布（站长）'),
-        backgroundColor: Colors.white,
+        backgroundColor: AppColors.card(context),
         elevation: 0.5,
       ),
       body: _loading

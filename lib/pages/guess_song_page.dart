@@ -220,10 +220,10 @@ class _GuessSongPageState extends State<GuessSongPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.pageBg,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
         title: const Text('听前奏猜歌'),
-        backgroundColor: AppColors.pageBg,
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         elevation: 0,
         foregroundColor: Theme.of(context).colorScheme.onSurface,
       ),
@@ -447,7 +447,7 @@ class _GuessSongPageState extends State<GuessSongPage> {
     final isPicked = option == _picked;
 
     Color border = AppColors.divider;
-    Color bg = Colors.white;
+    Color bg = AppColors.card(context);
     Color fg = Theme.of(context).colorScheme.onSurface;
     IconData? mark;
     if (answered && isCorrect) {
@@ -457,7 +457,9 @@ class _GuessSongPageState extends State<GuessSongPage> {
       mark = Icons.check_circle_rounded;
     } else if (answered && isPicked && !isCorrect) {
       border = AppColors.textHint;
-      bg = const Color(0xFFF1ECEE);
+      bg = Theme.of(context).brightness == Brightness.dark
+          ? AppColors.darkCard
+          : const Color(0xFFF1ECEE);
       fg = AppColors.textHint;
       mark = Icons.close_rounded;
     }

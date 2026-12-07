@@ -158,7 +158,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
                           final item = _items[i];
                           final unread = item['read'] != true;
                           return Material(
-                            color: AppColors.cardBg,
+                            color: AppColors.card(context),
                             borderRadius: BorderRadius.circular(AppSpacing.radiusCard),
                             child: InkWell(
                               borderRadius: BorderRadius.circular(AppSpacing.radiusCard),

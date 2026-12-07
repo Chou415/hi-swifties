@@ -29,6 +29,21 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
+                    // 真实安装包版本：更新检测以此为准，避免版本常量没同步就「永远提示更新」
+                    "appVersion" -> {
+                        try {
+                            val info = packageManager.getPackageInfo(packageName, 0)
+                            val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                                info.longVersionCode
+                            } else {
+                                @Suppress("DEPRECATION")
+                                info.versionCode.toLong()
+                            }
+                            result.success(mapOf("version" to (info.versionName ?: ""), "build" to code))
+                        } catch (e: Exception) {
+                            result.error("VERSION_FAILED", e.message, null)
+                        }
+                    }
                     "pickImage" -> {
                         if (pendingPick != null) {
                             result.error("BUSY", "上一次选图还没结束", null)

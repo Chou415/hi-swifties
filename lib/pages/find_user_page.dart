@@ -141,7 +141,7 @@ class _FindUserPageState extends State<FindUserPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.pageBg,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(title: const Text('找人')),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 40),
@@ -251,9 +251,9 @@ class _FindUserPageState extends State<FindUserPage> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.card(context),
         borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: const Color(0xFFF0E3E5)),
+        border: Border.all(color: Theme.of(context).dividerColor.withValues(alpha: 0.35)),
       ),
       child: Row(
         children: [
@@ -296,9 +296,9 @@ class _FindUserPageState extends State<FindUserPage> {
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.fromLTRB(12, 12, 10, 12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.card(context),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFF3E9EA)),
+        border: Border.all(color: Theme.of(context).dividerColor.withValues(alpha: 0.35)),
       ),
       child: Row(
         children: [
@@ -421,7 +421,7 @@ class _FollowButton extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         decoration: BoxDecoration(
-          color: following ? const Color(0xFFF7F1F2) : Colors.white,
+          color: following ? AppColors.card(context) : AppColors.card(context),
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
             color: following ? const Color(0xFFEADFE1) : AppColors.primary,

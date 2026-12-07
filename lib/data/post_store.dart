@@ -183,11 +183,12 @@ class PostStore extends ChangeNotifier {
 
   bool isBookmarked(String postId) => _bookmarked.contains(postId);
 
-  int likesOf(Post post) =>
-      _likes[post.id] ?? post.likes + (isLiked(post.id) ? 1 : 0);
+  /// 服务端返回的 likes 已经含本人，不能再 +1；只有纯本地帖子才需要补自己那一下
+  int likesOf(Post post) => _likes[post.id] ??
+      (post.likes + (_remote ? 0 : (isLiked(post.id) ? 1 : 0)));
 
-  int bookmarksOf(Post post) =>
-      _bookmarks[post.id] ?? post.bookmarks + (isBookmarked(post.id) ? 1 : 0);
+  int bookmarksOf(Post post) => _bookmarks[post.id] ??
+      (post.bookmarks + (_remote ? 0 : (isBookmarked(post.id) ? 1 : 0)));
 
   /// 切换点赞，返回切换后是否已赞。
   /// 在线模式先本地翻转（乐观更新）再对齐服务端，失败自动回滚。

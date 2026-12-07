@@ -226,7 +226,7 @@ class _CommunityPageState extends State<CommunityPage> {
             heroTag: 'fab-video',
             tooltip: '投稿视频',
             onPressed: _openVideoCompose,
-            backgroundColor: Colors.white,
+            backgroundColor: AppColors.card(context),
             child: const Icon(Icons.videocam_outlined,
                 color: AppColors.primary),
           ),

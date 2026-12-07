@@ -27,6 +27,18 @@ class NativeBridge {
 
   static const MethodChannel _channel = MethodChannel('hi_swifties/native');
 
+  /// 真实安装包版本（安卓从 PackageManager 读，别信写死的常量）
+  static Future<Map<String, dynamic>?> installedAppVersion() async {
+    if (kIsWeb) return null;
+    try {
+      final raw = await _channel.invokeMethod<Map<dynamic, dynamic>>('appVersion');
+      if (raw == null) return null;
+      return raw.map((k, v) => MapEntry(k.toString(), v));
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// 从系统相册选择一张图片，返回本地路径；取消返回 null。
   static Future<String?> pickImage() async {
     final r = await pickImageResult();

@@ -148,8 +148,9 @@ class _ProfilePageState extends State<ProfilePage> {
         .toList();
     final myMedia = <Object>[...myPosts, ...myVideos];
 
-    final likeTotal = myPosts.fold<int>(0, (a, p) => a + p.likes) +
-        myVideos.fold<int>(0, (a, v) => a + v.likes);
+    final likeTotal =
+        myPosts.fold<int>(0, (a, p) => a + provider.posts.likesOf(p)) +
+            myVideos.fold<int>(0, (a, v) => a + provider.videos.likeCountOf(v));
     final tabItems = _contentTab == 0
         ? myMedia
         : (_contentTab == 1 ? myVideos : myPosts);
@@ -159,7 +160,7 @@ class _ProfilePageState extends State<ProfilePage> {
         : ((remote?.cover ?? '').trim());
 
     return Scaffold(
-      backgroundColor: AppColors.pageBg,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
         bottom: false,
         child: ListView(
@@ -463,7 +464,7 @@ class _ProfilePageState extends State<ProfilePage> {
                           return _WorkTile(
                             image: m.images.isNotEmpty ? m.images.first : null,
                             label: m.tag ?? '图文',
-                            badge: '${m.likes}',
+                            badge: '${provider.posts.likesOf(m)}',
                             onTap: () => _open(PostDetailPage(post: m)),
                           );
                         }
@@ -889,7 +890,7 @@ class _ProfilePageState extends State<ProfilePage> {
   void _moreSheet(BuildContext context) {
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.sheet(context),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),

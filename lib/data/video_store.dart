@@ -28,6 +28,9 @@ class VideoStore extends ChangeNotifier {
   /// 服务端回传的点赞数（以它为准，避免本地 +1 漂移）
   final Map<String, int> _likes = {};
 
+  /// 播放次数（服务端计数，点开播一次 +1）
+  final Map<String, int> _plays = {};
+
   bool _remote = false;
   String? _lastError;
 
@@ -43,8 +46,27 @@ class VideoStore extends ChangeNotifier {
         .map((v) => v.copyWith(
               liked: _liked.contains(v.id),
               bookmarked: _bookmarked.contains(v.id),
+              plays: _plays[v.id] ?? v.plays,
             ))
         .toList();
+  }
+
+  /// 视频真正开始播放时上报一次；同一设备半小时内服务端只算一次。
+  Future<void> countPlay(String id) async {
+    if (!ApiConfig.hasBackend || id.isEmpty) return;
+    try {
+      final data = await ApiClient.instance.post(
+        '/api/videos/${Uri.encodeComponent(id)}/view',
+        const <String, dynamic>{},
+        const Duration(seconds: 12),
+      );
+      if (data is Map && data['plays'] is num) {
+        _plays[id] = (data['plays'] as num).toInt();
+        notifyListeners();
+      }
+    } catch (e) {
+      debugPrint('[VideoStore] 播放计数失败：$e');
+    }
   }
 
   Future<void> load() async {

@@ -147,7 +147,7 @@ class _ManageManuscriptsPageState extends State<ManageManuscriptsPage> {
     final myVideos = provider.videos.items.where(mineVideo).toList();
 
     return Scaffold(
-      backgroundColor: AppColors.pageBg,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(title: const Text('稿件管理')),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),

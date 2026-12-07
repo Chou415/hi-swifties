@@ -88,7 +88,7 @@ class _UserProfilePageState extends State<UserProfilePage> {
         : (posts.isNotEmpty ? posts.first.authorAvatar : '');
 
     return Scaffold(
-      backgroundColor: AppColors.pageBg,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(title: Text(widget.authorName)),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 20, 16, 40),
@@ -201,7 +201,7 @@ class _UserProfilePageState extends State<UserProfilePage> {
                                   style: TextStyle(
                                     fontSize: 13,
                                     fontWeight: FontWeight.w600,
-                                    color: following ? AppColors.primary : Colors.white,
+                                    color: following ? AppColors.primary : AppColors.card(context),
                                   ),
                                 ),
                               ),
@@ -268,7 +268,7 @@ class _UserPostTile extends StatelessWidget {
         margin: const EdgeInsets.only(bottom: 10),
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: AppColors.card(context),
           borderRadius: BorderRadius.circular(16),
           boxShadow: const [
             BoxShadow(color: Color(0x14D98A90), blurRadius: 10, offset: Offset(0, 4)),
@@ -315,7 +315,8 @@ class _UserPostTile extends StatelessWidget {
                 Icon(Icons.favorite_border,
                     size: 14, color: Theme.of(context).colorScheme.onSurfaceVariant),
                 const SizedBox(width: 3),
-                Text('${post.likes}',
+                Text(
+                  '${ListenableProvider.of(context).posts.likesOf(post)}',
                     style: TextStyle(fontSize: 11.5, color: Theme.of(context).colorScheme.onSurfaceVariant)),
                 const SizedBox(width: 10),
                 Icon(Icons.chat_bubble_outline,

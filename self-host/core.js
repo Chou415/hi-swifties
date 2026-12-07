@@ -402,6 +402,7 @@ export function createHandler(storage) {
     const marks = Array.isArray(db.bookmarks[`video:${video.id}`]) ? db.bookmarks[`video:${video.id}`] : null;
     return {
       ...withRelTime(video),
+      plays: video.plays || 0,
       likes: likes ? likes.length : (video.likes || 0),
       bookmarks: marks ? marks.length : (video.bookmarks || 0),
       commentCount: videoComments(video.id).length,
@@ -991,6 +992,26 @@ async function route(req) {
     const viewer = currentUser(req);
     const items = db.videos.slice(0, limit).map((v) => videoFlags(v, viewer));
     return json(200, { items });
+  }
+
+  // 播放计数：同一设备/IP 半小时内只算一次，刷新不刷量
+  const viewMatch = route.match(/^\/api\/videos\/([^/]+)\/view$/);
+  if (viewMatch && req.method === "POST") {
+    const vid = decodeURIComponent(viewMatch[1]);
+    const v = (db.videos || []).find((x) => x.id === vid);
+    if (!v) return json(404, { message: "视频不存在" });
+    const viewer = currentUser(req);
+    const who = viewer ? viewer.id : clientIpOf(req);
+    db.videoViews = db.videoViews || {};
+    const seen = (db.videoViews[vid] = db.videoViews[vid] || {});
+    const last = seen[who] || 0;
+    if (Date.now() - last < 30 * 60 * 1000) {
+      return json(200, { plays: v.plays || 0, counted: false });
+    }
+    seen[who] = Date.now();
+    v.plays = (v.plays || 0) + 1;
+    await saveDb();
+    return json(200, { plays: v.plays, counted: true });
   }
 
   if (route === "/api/videos" && req.method === "POST") {

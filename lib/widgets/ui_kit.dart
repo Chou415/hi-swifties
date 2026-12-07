@@ -65,7 +65,7 @@ class SoftCard extends StatelessWidget {
     return Container(
       padding: padding,
       decoration: BoxDecoration(
-        color: color ?? Colors.white,
+        color: color ?? AppColors.card(context),
         borderRadius: BorderRadius.circular(radius),
         boxShadow: [
           BoxShadow(

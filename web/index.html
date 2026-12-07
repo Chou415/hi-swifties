@@ -72,7 +72,6 @@
     <div class="sub">LOADING</div>
   </div>
 
-  </script>
   <script src="flutter_bootstrap.js" async></script>
   <script>
     // 自己接管缓存：引擎与字体落盘，第二次打开不再重下 7 MB
@@ -81,6 +80,17 @@
         navigator.serviceWorker.register('sw.js').catch(function () {});
       });
     }
+  </script>
+  <script>
+    // 记下启动阶段的真实报错，白屏时能直接看到原因，不用猜
+    window.__bootErrors = [];
+    window.addEventListener('error', function (e) {
+      window.__bootErrors.push((e && (e.message || e.type)) || 'unknown error');
+    });
+    window.addEventListener('unhandledrejection', function (e) {
+      var r = e && e.reason;
+      window.__bootErrors.push('Promise: ' + ((r && (r.message || r)) || 'unknown'));
+    });
   </script>
   <script>
     (function () {
@@ -108,12 +118,70 @@
         return;
       }
 
-      // 兜底提示：一直没出首帧，说明卡在下载或网络，给出可执行的话。
+      function panel(title, detail) {
+        var boot = document.getElementById('boot');
+        if (!boot || document.getElementById('bootpanel')) return;
+        var box = document.createElement('div');
+        box.id = 'bootpanel';
+        box.style.cssText = 'max-width:86vw;margin-top:6px;padding:16px 18px;border-radius:14px;' +
+          'background:#fff;box-shadow:0 8px 24px rgba(180,90,110,.16);text-align:center;' +
+          'font-family:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;';
+        var t = document.createElement('div');
+        t.style.cssText = 'font-size:14px;line-height:1.7;color:#5B474C;margin-bottom:12px;white-space:pre-wrap;';
+        t.textContent = title + (detail ? '\n' + detail : '');
+        box.appendChild(t);
+
+        var row = document.createElement('div');
+        row.style.cssText = 'display:flex;gap:10px;justify-content:center;flex-wrap:wrap;';
+
+        var a = document.createElement('button');
+        a.textContent = '重新加载';
+        a.style.cssText = 'padding:9px 18px;border:0;border-radius:999px;background:#E5636E;color:#fff;font-size:14px;';
+        a.onclick = function () { location.reload(); };
+
+        var b = document.createElement('button');
+        b.textContent = '清缓存重试';
+        b.style.cssText = 'padding:9px 18px;border:0;border-radius:999px;background:#F3E4FA;color:#8A5A8F;font-size:14px;';
+        b.onclick = function () {
+          b.textContent = '正在清理…';
+          Promise.resolve()
+            .then(function () {
+              if ('serviceWorker' in navigator) {
+                return navigator.serviceWorker.getRegistrations().then(function (rs) {
+                  return Promise.all(rs.map(function (r) { return r.unregister(); }));
+                });
+              }
+            })
+            .then(function () {
+              if (window.caches && caches.keys) {
+                return caches.keys().then(function (ks) {
+                  return Promise.all(ks.map(function (k) { return caches.delete(k); }));
+                });
+              }
+            })
+            .catch(function () {})
+            .then(function () { location.reload(); });
+        };
+
+        row.appendChild(a);
+        row.appendChild(b);
+        box.appendChild(row);
+        boot.appendChild(box);
+      }
+
       setTimeout(function () {
         if (done) return;
         var sub = document.querySelector('#boot .sub');
-        if (sub) sub.textContent = '还在加载…网络慢会久一点，下拉刷新可重试';
-      }, 15000);
+        if (sub) sub.textContent = '还在加载…网络慢会久一点';
+      }, 12000);
+
+      // 25 秒还没首帧：给出可点的自救按钮 + 真实报错，别停在白屏
+      setTimeout(function () {
+        if (done) return;
+        var errs = (window.__bootErrors || []).filter(Boolean).slice(-3).join(' / ');
+        var online = navigator.onLine === false ? '设备当前没有网络。' : '';
+        panel('网页版还没加载出来', online + (errs ? '报错：' + errs : '多半卡在下载或缓存上，先清缓存重试。'));
+      }, 25000);
     })();
   </script>
 </body>

@@ -17,6 +17,15 @@ class AppColors {
   // —— 背景与卡片 ——
   static const Color pageBg = Color(0xFFFDF6F7); // 暖奶白页面底色
   static const Color cardBg = Color(0xFFFFFFFF); // 卡片纯白
+
+  /// 深色模式下这些底色要跟着主题走，页面里别再写死白色
+  static Color card(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark ? darkCard : cardBg;
+
+  static Color sheet(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark ? darkCard : Colors.white;
+
+  static Color page(BuildContext context) => Theme.of(context).scaffoldBackgroundColor;
   static const Color cardShadow = Color(0x1AF2C2C7); // 浅粉阴影（低透明度）
 
   // —— 文字层级 ——
