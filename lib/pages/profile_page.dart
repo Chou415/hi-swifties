@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 
 import '../app_version.dart';
+import '../data/album_data.dart';
 import '../data/api_client.dart';
 import '../data/auth_api.dart';
 import '../services/native_bridge.dart';
@@ -22,6 +23,7 @@ import '../widgets/ui_kit.dart';
 import '../widgets/update_sheet.dart';
 import 'auth_page.dart';
 import 'badges_page.dart';
+import 'song_wall_page.dart';
 import 'change_password_page.dart';
 import 'compose_post_page.dart';
 import 'edit_profile_page.dart';
@@ -518,6 +520,18 @@ class _ProfilePageState extends State<ProfilePage> {
                   title: '浏览历史',
                   trailing: '${records.historyRecords.length}',
                   onTap: () => _open(const HistoryPage()),
+                ),
+              ],
+            ),
+            _EntryGroup(
+              title: '音乐',
+              children: [
+                _Entry(
+                  icon: Icons.library_music_outlined,
+                  title: '歌单墙',
+                  trailing:
+                      '${AlbumData.albums.fold<int>(0, (a, b) => a + b.tracks.length)} 首 · ${AlbumData.albums.length} 张专辑',
+                  onTap: () => _open(const SongWallPage()),
                 ),
               ],
             ),
