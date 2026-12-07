@@ -430,7 +430,18 @@ class _VideoSlideState extends State<_VideoSlide> {
                       ),
                     ),
                   )
-                : AppImage(path: video.coverAsset, fit: BoxFit.cover),
+                : (video.coverAsset.trim().isNotEmpty
+                    ? AppImage(path: video.coverAsset, fit: BoxFit.cover)
+                    : (videoPosterUrlOf(video.url) != null
+                        ? Image.network(
+                            videoPosterUrlOf(video.url)!,
+                            fit: BoxFit.cover,
+                            filterQuality: FilterQuality.low,
+                            gaplessPlayback: true,
+                            errorBuilder: (_, __, ___) =>
+                                AppImage(path: '', fit: BoxFit.cover),
+                          )
+                        : AppImage(path: '', fit: BoxFit.cover))),
           ),
 
           // 上下压暗，保证文字可读

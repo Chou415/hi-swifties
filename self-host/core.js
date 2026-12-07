@@ -127,15 +127,58 @@ async function transcodeToMp4(u, size) {
   const outFile = nodePath.join(tmpDir, `${u}.mp4`);
   await fsp.writeFile(inFile, src);
 
-  await new Promise((resolve, reject) => {
-    execFile(
-      "ffmpeg",
-      ["-y", "-i", inFile, "-c:v", "libx264", "-preset", "ultrafast", "-crf", "24",
-       "-threads", "1", "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", outFile],
-      { timeout: 600000, maxBuffer: 2 * 1024 * 1024 },
-      (err) => (err ? reject(err) : resolve()),
-    );
-  });
+  // 先探一下：已经是 H.264 / yuv420p / 720p 以内的，只做一次 remux 把 moov 挪到前面，
+  // 几秒钟搞定，不浪费 CPU 重新编码。
+  let probe = null;
+  try {
+    probe = await new Promise((resolve, reject) => {
+      execFile(
+        "ffprobe",
+        ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_name,pix_fmt,width,height", "-of", "json", inFile],
+        { timeout: 20000 },
+        (err, stdout) => (err ? reject(err) : resolve(JSON.parse(stdout || "{}"))),
+      );
+    });
+  } catch (e) {
+    console.error("[transcode] 探测失败，直接转码", u, e && e.message);
+  }
+  const vs = (probe && probe.streams && probe.streams[0]) || {};
+  const w = Number(vs.width || 0);
+  const h = Number(vs.height || 0);
+  const longSide = Math.max(w, h);
+  const compliant = vs.codec_name === "h264" && vs.pix_fmt === "yuv420p" && longSide > 0 && longSide <= 1280;
+
+  const run = (args) =>
+    new Promise((resolve, reject) => {
+      execFile("ffmpeg", args, { timeout: 600000, maxBuffer: 2 * 1024 * 1024 }, (err) => (err ? reject(err) : resolve()));
+    });
+
+  if (compliant) {
+    await run(["-y", "-i", inFile, "-c", "copy", "-movflags", "+faststart", outFile]);
+  } else {
+    // 统一成 720p 级别的 H.264：安卓/iOS/网页都能播，体积也小一截。
+    let tw = 0, th = 0;
+    if (w > 0 && h > 0) {
+      const scale = Math.min(1, 1280 / longSide);
+      tw = Math.max(2, Math.round((w * scale) / 2) * 2);
+      th = Math.max(2, Math.round((h * scale) / 2) * 2);
+    }
+    const vf = tw && th
+      ? `scale=${tw}:${th}:flags=lanczos,format=yuv420p`
+      : "scale='min(1280,iw)':-2:flags=lanczos,format=yuv420p";
+    await run([
+      "-y", "-i", inFile,
+      "-vf", vf,
+      "-c:v", "libx264", "-preset", "veryfast", "-crf", "26",
+      "-profile:v", "main", "-level", "3.1",
+      "-maxrate", "2500k", "-bufsize", "5000k",
+      "-threads", "1",
+      "-fpsmax", "30",
+      "-c:a", "aac", "-b:a", "96k", "-ac", "2",
+      "-movflags", "+faststart",
+      outFile,
+    ]);
+  }
 
   const out = await fsp.readFile(outFile);
   const newParts = Math.ceil(out.length / VIDEO_PART_SIZE);
@@ -147,23 +190,74 @@ async function transcodeToMp4(u, size) {
   dropBlob(`videos/${u}/meta`);
   await activeStorage.set(
     `videos/${u}/meta`,
-    JSON.stringify({ size: out.length, parts: newParts, mime: "video/mp4", ext: "mp4", transcoded: true }),
+    JSON.stringify({ size: out.length, parts: newParts, mime: "video/mp4", ext: "mp4", transcoded: true, codec: "h264", faststart: true }),
   );
   await fsp.rm(inFile, { force: true });
   await fsp.rm(outFile, { force: true });
-  console.log(`[transcode] ${u} ${size} -> ${out.length}`);
+  console.log(`[transcode] ${u} ${size} -> ${out.length} (${compliant ? "remux" : "720p"})`);
 }
+
 const MAX_VIDEO_TOTAL = 60 * 1024 * 1024;
 
 /// 按文件头判断真实图片格式：客户端可能传 HEIC 却叫 .jpg，
 /// 只信 mime 会把整张图存成别的端读不出来的文件。
 function sniffImageMime(bytes) {
+  // HEIC/HEIF：ftyp 盒子里品牌是 heic/heif/mif1/msf1
+  if (bytes.length >= 12) {
+    const brand = String.fromCharCode(bytes[8], bytes[9], bytes[10], bytes[11]);
+    if (["heic", "heif", "heix", "mif1", "msf1"].includes(brand)) return "image/heic";
+  }
   const b = bytes;
   if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
   if (b.length >= 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return "image/png";
   if (b.length >= 12 && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50) return "image/webp";
   if (b.length >= 6 && b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46) return "image/gif";
   return "image/jpeg";
+}
+
+// ——— 上传图片规整：iPhone 十几 MB 的原图在服务端压成 1600px JPEG ———
+// 客户端已经会缩一次，但 Web 端和 HEIC 常常漏网；这里做最后一道，保证
+// 所有端拿到的都是同一种 JPEG，列表页也就不用每次下大图。
+const IMG_KEEP_BYTES = 400 * 1024;
+
+async function normalizeImageBytes(bytes) {
+  const mime = sniffImageMime(bytes);
+  const passthrough = { bytes, mime, ext: mime === "image/png" ? "png" : mime === "image/webp" ? "webp" : "jpg", changed: false };
+  if (mime === "image/gif") return { ...passthrough, ext: "gif" };
+  if (!mime.startsWith("image/")) throw Object.assign(new Error("不是图片"), { code: "NOT_IMAGE" });
+  if (bytes.length <= IMG_KEEP_BYTES && mime !== "image/heic") return passthrough;
+
+  const fsp = await import("node:fs/promises");
+  const os = await import("node:os");
+  const nodePath = await import("node:path");
+  const { execFile } = await import("node:child_process");
+  const tmpDir = nodePath.join(os.tmpdir(), "hs-img");
+  await fsp.mkdir(tmpDir, { recursive: true });
+  const tag = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const inFile = nodePath.join(tmpDir, `${tag}.src`);
+  const outFile = nodePath.join(tmpDir, `${tag}.jpg`);
+  await fsp.writeFile(inFile, bytes);
+  try {
+    await new Promise((resolve, reject) => {
+      execFile(
+        "ffmpeg",
+        ["-y", "-i", inFile, "-vf", "scale='min(1600,iw)':-2", "-q:v", "4", "-pix_fmt", "yuvj420p", "-f", "mjpeg", outFile],
+        { timeout: 30000, maxBuffer: 2 * 1024 * 1024 },
+        (err) => (err ? reject(err) : resolve()),
+      );
+    });
+    const out = await fsp.readFile(outFile);
+    if (out.length && (out.length < bytes.length || mime === "image/heic")) {
+      return { bytes: new Uint8Array(out), mime: "image/jpeg", ext: "jpg", changed: true };
+    }
+  } catch (e) {
+    if (mime === "image/heic") throw Object.assign(new Error("HEIC 照片转码失败"), { code: "HEIC_UNSUPPORTED" });
+    console.error("[img] 规整失败", e && e.message);
+  } finally {
+    await fsp.rm(inFile, { force: true });
+    await fsp.rm(outFile, { force: true });
+  }
+  return passthrough;
 }
 
 // 缩略图宽度分档：客户端传什么都夹到这几档，避免缓存被 ?w=481 这类值打散
@@ -519,6 +613,7 @@ const MIME = {
 };
 
 const MAX_UPLOAD = 5 * 1024 * 1024;
+const MAX_IMAGE_UPLOAD = 12 * 1024 * 1024;
 // GitHub contents API 单文件写不进去超过 ~1MB 的内容，超过就切片存
 const IMG_INLINE_MAX = 600 * 1024;
 // 视频走原始二进制上传：Netlify 请求体上限 6MB，留一点余量给 header
@@ -1488,9 +1583,20 @@ async function route(req) {
     const id = uid();
 
     if (bytes.length <= MAX_VIDEO_UPLOAD && ext !== "mov") {
-      const fileName = `${id}.${ext}`;
-      await storage.set(`uploads/${fileName}`, bytesToBase64(bytes));
-      return json(200, { url: "/uploads/" + fileName, size: bytes.length, channel: "inline" });
+      // 小视频也走 videos/<id>/ 这套：统一进转码队列，编码和 moov 位置都能规整
+      dropBlob(`videos/${id}/part-0`);
+      await storage.set(`videos/${id}/part-0`, bytesToBase64(bytes));
+      await storage.set(
+        `videos/${id}/meta`,
+        JSON.stringify({ size: bytes.length, parts: 1, mime: `video/${ext}`, ext }),
+      );
+      queueTranscode(id, bytes.length);
+      return json(200, {
+        url: `/v/${id}.${ext === "webm" ? "webm" : "mp4"}`,
+        size: bytes.length,
+        channel: "inline",
+        processing: true,
+      });
     }
     if (bytes.length <= MAX_VIDEO_UPLOAD && ext === "mov") {
       // 小段 .mov 也走分片目录 + 后台转码，保证安卓端能播
@@ -1512,7 +1618,7 @@ async function route(req) {
       await storage.set(`videos/${id}/part-${i}`, bytesToBase64(slice));
     }
     await storage.set(`videos/${id}/meta`, JSON.stringify({ size: bytes.length, parts, mime: `video/${ext === "mov" ? "quicktime" : ext}`, ext }));
-    if (ext === "mov") await queueTranscode(id, bytes.length);
+    queueTranscode(id, bytes.length);
     return json(200, {
       url: `/v/${id}.${ext === "webm" ? "webm" : "mp4"}`,
       size: bytes.length,
@@ -1584,7 +1690,7 @@ async function route(req) {
       `videos/${u}/meta`,
       JSON.stringify({ size, parts, mime: `video/${ext === "mov" ? "quicktime" : ext}`, ext }),
     );
-    if (ext === "mov") await queueTranscode(u, size);
+    queueTranscode(u, size);
     // 统一给 .mp4 结尾的地址；转码后大小以 meta 为准
     const finalMeta = await storage.get(`videos/${u}/meta`);
     let finalSize = size;
@@ -1597,6 +1703,60 @@ async function route(req) {
       parts,
       channel: "chunked-direct",
     });
+  }
+
+  // ——— 视频封面：/v/<id>.jpg 首帧截图，列表页先显示它，点开再加载视频 ———
+  {
+    const m = route.match(/^\/v\/([^/]+)\.jpg$/);
+    if (m && (req.method === "GET" || req.method === "HEAD")) {
+      const id = m[1];
+      const fsp = await import("node:fs/promises");
+      const os = await import("node:os");
+      const nodePath = await import("node:path");
+      const { execFile } = await import("node:child_process");
+      const dir = nodePath.join(process.env.DATA_DIR || "/opt/hi-swifties/data", "posters");
+      const outFile = nodePath.join(dir, `${id.replace(/[^A-Za-z0-9_-]/g, "")}.jpg`);
+      const headers = { ...CORS, "Content-Type": "image/jpeg", "Cache-Control": "public, max-age=2592000, immutable" };
+      let buf = null;
+      try {
+        buf = await fsp.readFile(outFile);
+      } catch (e) {
+        if (e && e.code !== "ENOENT") console.error("[poster] 读缓存失败", e.message);
+      }
+      if (!buf) {
+        const rawMeta = await storage.get(`videos/${id}/meta`);
+        if (!rawMeta) return json(404, { message: "视频不存在" });
+        let meta;
+        try { meta = JSON.parse(typeof rawMeta === "string" ? rawMeta : new TextDecoder().decode(rawMeta)); } catch { return json(404, { message: "视频索引损坏" }); }
+        const parts = Number(meta.parts || 0);
+        const chunks = [];
+        for (let i = 0; i < parts; i++) {
+          const b = await loadBlob(storage, `videos/${id}/part-${i}`);
+          if (!b) break;
+          chunks.push(b);
+        }
+        if (!chunks.length) return json(404, { message: "视频分片缺失" });
+        await fsp.mkdir(dir, { recursive: true });
+        const tmpIn = nodePath.join(os.tmpdir(), `hs-poster-${Date.now()}.src`);
+        await fsp.writeFile(tmpIn, Buffer.concat(chunks));
+        try {
+          await new Promise((resolve, reject) => {
+            execFile("ffmpeg", ["-y", "-ss", "0.5", "-i", tmpIn, "-frames:v", "1", "-vf", "scale='min(960,iw)':-2", "-q:v", "4", outFile],
+              { timeout: 40000, maxBuffer: 2 * 1024 * 1024 }, (err) => (err ? reject(err) : resolve()));
+          });
+          buf = await fsp.readFile(outFile);
+        } catch (e) {
+          console.error("[poster] 生成失败", id, e && e.message);
+          return json(404, { message: "封面生成失败" });
+        } finally {
+          await fsp.rm(tmpIn, { force: true });
+        }
+      }
+      if (!buf || !buf.length) return json(404, { message: "封面为空" });
+      headers["Content-Length"] = String(buf.length);
+      if (req.method === "HEAD") return new Response(null, { status: 200, headers });
+      return new Response(buf, { status: 200, headers });
+    }
   }
 
   // ——— 视频直链：支持 Range，并且是边读边发（不再攒满整个文件才吐字节）———
@@ -1675,17 +1835,28 @@ async function route(req) {
     if (!file || typeof file === "string" || typeof file.arrayBuffer !== "function") {
       return json(400, { message: "没有拿到文件" });
     }
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    if (bytes.length === 0) return json(400, { message: "文件是空的" });
-    if (bytes.length > MAX_UPLOAD) return json(400, { message: "文件太大，请控制在 5MB 以内" });
+    const raw = new Uint8Array(await file.arrayBuffer());
+    if (raw.length === 0) return json(400, { message: "文件是空的" });
+    if (raw.length > MAX_IMAGE_UPLOAD) return json(413, { message: "图片太大，单张请控制在 12MB 以内" });
 
-    const mime = sniffImageMime(bytes);
-    const ext = mime === "image/png" ? "png" : mime === "image/webp" ? "webp" : mime === "image/gif" ? "gif" : "jpg";
+    let norm;
+    try {
+      norm = await normalizeImageBytes(raw);
+    } catch (e) {
+      if (e && e.code === "HEIC_UNSUPPORTED") {
+        return json(415, { message: "这张 HEIC 照片转码失败，请在相册里导出成 JPG 再传" });
+      }
+      if (e && e.code === "NOT_IMAGE") return json(400, { message: "这不是图片文件" });
+      return json(500, { message: "图片处理失败，换一张试试" });
+    }
+    const bytes = norm.bytes;
+    const mime = norm.mime;
+    const ext = norm.ext;
     const fileName = `${uid()}.${ext}`;
     const b64 = bytesToBase64(bytes);
     if (bytes.length <= IMG_INLINE_MAX) {
       await storage.set(`uploads/${fileName}`, b64);
-      return json(200, { url: "/uploads/" + fileName, mime, channel: "multipart" });
+      return json(200, { url: "/uploads/" + fileName, mime, size: bytes.length, normalized: norm.changed, channel: "multipart" });
     }
     const parts = Math.ceil(bytes.length / IMG_INLINE_MAX);
     for (let i = 0; i < parts; i++) {
@@ -1694,7 +1865,7 @@ async function route(req) {
       await storage.set(`uploads/${fileName}/part-${i}`, bytesToBase64(slice));
     }
     await storage.set(`uploads/${fileName}/meta`, JSON.stringify({ size: bytes.length, parts, mime, ext }));
-    return json(200, { url: "/uploads/" + fileName, mime, channel: "multipart-chunked" });
+    return json(200, { url: "/uploads/" + fileName, mime, size: bytes.length, normalized: norm.changed, channel: "multipart-chunked" });
   }
 
   // ——— 上传（Blob 存 base64，单文件 5MB 上限）———
@@ -2208,6 +2379,27 @@ async function route(req) {
           content: p.content, images: p.images, createdAt: p.createdAt,
         })),
       });
+    }
+
+    // 老视频重新规整：之前直传的 30–40MB 原片，转成 720p 后播放明显更快
+    if (route === "/admin/video/optimize" && req.method === "POST") {
+      const body = await readBody(req);
+      const only = String(body.id || "");
+      const list = (db.videos || []).filter((v) => !only || v.id === only);
+      const queued = [];
+      for (const v of list) {
+        const u = String(v.url || "").split("/v/")[1];
+        if (!u) continue;
+        const id = u.replace(/\.(mp4|mov|webm)$/i, "");
+        const rawMeta = await storage.get(`videos/${id}/meta`);
+        if (!rawMeta) continue;
+        let meta;
+        try { meta = JSON.parse(typeof rawMeta === "string" ? rawMeta : new TextDecoder().decode(rawMeta)); } catch { continue; }
+        if (meta.optimized || meta.transcoded) continue;
+        queueTranscode(id, Number(meta.size || 0));
+        queued.push(id);
+      }
+      return json(200, { ok: true, queued });
     }
 
     if (route === "/admin/invites" && req.method === "GET") {

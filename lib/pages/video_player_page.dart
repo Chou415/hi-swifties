@@ -24,6 +24,17 @@ import '../widgets/app_image.dart';
 /// - 投稿字幕按时段叠在画面底部
 /// - 投稿水印按设定位置叠在画面上
 /// - 单击显隐控制条 / 双击暂停播放 / 长按 1.5 倍速
+
+/// 由视频直链推封面直链：/v/<id>.mp4 → /v/<id>.jpg（服务端现截首帧）
+String? videoPosterUrlOf(String url) {
+  final u = Uri.tryParse(url.trim());
+  if (u == null || !u.path.contains('/v/')) return null;
+  final m = RegExp(r'\.(mp4|mov|webm)$', caseSensitive: false).firstMatch(u.path);
+  if (m == null) return null;
+  final p = u.path.replaceRange(m.start, m.end, '.jpg');
+  return u.replace(path: p, query: '').toString();
+}
+
 class VideoPlayerPage extends StatefulWidget {
   final VideoItem video;
 
@@ -353,6 +364,19 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
                         child: AppImage(path: widget.video.coverAsset, fit: BoxFit.contain),
                       ),
               ),
+
+              // 首帧封面：等解码的这两三秒先给一张图，不再是纯黑屏
+              if (!inited && widget.video.url.trim().isNotEmpty)
+                if (videoPosterUrlOf(widget.video.url) != null)
+                  Positioned.fill(
+                    child: Image.network(
+                      videoPosterUrlOf(widget.video.url)!,
+                      fit: BoxFit.contain,
+                      filterQuality: FilterQuality.low,
+                      gaplessPlayback: true,
+                      errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                    ),
+                  ),
 
               if (_loading)
                 Center(
