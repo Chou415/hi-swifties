@@ -1,6 +1,9 @@
 {{flutter_js}}
 {{flutter_build_config}}
 
-// 关掉 Flutter 自带的“自杀式” Service Worker（它一装上就立刻注销自己，
-// 等于完全不缓存），改由 web/sw.js 自己缓存引擎与字体，二次打开直接从磁盘取。
-_flutter.loader.load();
+// CanvasKit 走本站，不走 gstatic：gstatic 在国内经常连不上，iOS 上就是一直白屏。
+_flutter.loader.load({
+  config: {
+    canvasKitBaseUrl: "/canvaskit/",
+  },
+});
