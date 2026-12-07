@@ -107,9 +107,9 @@ function cacheControl(file) {
   ) {
     return "no-cache, must-revalidate";
   }
-  // 引擎与字体：同一版本内不再重下，iOS Safari 才不会每次开门就重拉 7MB
-  if (p.includes("/canvaskit/") || p.includes("/fonts/")) {
-    return "public, max-age=2592000";
+  // 引擎与字体：内容不变，直接锁一年，iOS Safari 才不会每次开门就重拉 7MB
+  if (p.includes("/canvaskit/") || p.includes("/fonts/") || p.includes("/splash/")) {
+    return "public, max-age=31536000, immutable";
   }
   return "public, max-age=86400, must-revalidate";
 }
@@ -195,6 +195,48 @@ function sendFile(req, res, file, statusCode = 200) {
   res.end(buf);
 }
 
+// 缺字回退字体：CanvasKit 会按 /fonts/gstatic/notosanssc/v40/<hash>.<idx>.woff2 来取。
+// 服务端抓一次、落盘永久复用，国内用户不再直连 fonts.gstatic.com。
+const FONT_UPSTREAM = "https://fonts.gstatic.com/s/";
+const FONT_CACHE_DIR = path.join(PUBLIC_DIR, "fonts", "gstatic");
+
+async function tryServeGstaticFont(req, res, pathname) {
+  const prefix = "/fonts/gstatic/";
+  if (!pathname.startsWith(prefix)) return false;
+  const rel = pathname.slice(prefix.length);
+  if (!rel || rel.includes("..") || !/^[a-zA-Z0-9._/-]+$/.test(rel)) {
+    res.writeHead(404, { "Content-Type": "text/plain" });
+    res.end("bad path");
+    return true;
+  }
+  const file = path.join(FONT_CACHE_DIR, rel);
+  if (fs.existsSync(file) && fs.statSync(file).isFile()) {
+    sendFile(req, res, file);
+    return true;
+  }
+  try {
+    const upstream = await fetch(FONT_UPSTREAM + rel, {
+      headers: { "User-Agent": "Mozilla/5.0 (compatible; HiSwifties/1.0)" },
+    });
+    if (!upstream.ok) {
+      res.writeHead(404, { "Content-Type": "text/plain", "Cache-Control": "public, max-age=600" });
+      res.end("font not found");
+      return true;
+    }
+    const buf = Buffer.from(await upstream.arrayBuffer());
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, buf);
+    console.log(`[font] 缓存 ${rel} ${(buf.length / 1024).toFixed(1)}KB`);
+    sendFile(req, res, file);
+    return true;
+  } catch (e) {
+    console.error("[font] 抓取失败", rel, e && e.message);
+    res.writeHead(502, { "Cache-Control": "no-store" });
+    res.end();
+    return true;
+  }
+}
+
 // 命中原文件就发；没有扩展名的路径回落 index.html（交给前端路由）
 function tryServeStatic(req, res, pathname) {
   let rel;
@@ -251,6 +293,7 @@ const server = http.createServer(async (req, res) => {
   // 页面与静态资源优先；接口路径继续走业务路由
   if (!isApiPath(pathname) && (req.method === "GET" || req.method === "HEAD")) {
     try {
+      if (await tryServeGstaticFont(req, res, pathname)) return;
       if (tryServeStatic(req, res, pathname)) return;
     } catch (e) {
       console.error("[static] 读取失败：", e);

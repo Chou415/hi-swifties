@@ -1,7 +1,12 @@
 {
     "name": "Hi, Swifties",
     "short_name": "Swifties",
-    "start_url": ".",
+    "id": "./",
+    "scope": "./",
+    "start_url": "./?from=homescreen",
+    "lang": "zh-CN",
+    "dir": "ltr",
+    "display_override": ["standalone", "minimal-ui"],
     "display": "standalone",
     "background_color": "#FFF5F6",
     "theme_color": "#E5636E",
