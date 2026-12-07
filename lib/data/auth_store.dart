@@ -252,6 +252,22 @@ class AuthStore extends ChangeNotifier {
     } catch (_) {}
   }
 
+  /// 改密码：成功后服务端会下发新 token，本地一并换掉
+  Future<void> changePassword({
+    required String oldPassword,
+    required String newPassword,
+  }) async {
+    if (!ApiConfig.hasBackend) {
+      throw const ApiException(0, 'OFFLINE', '当前是离线模式，改不了密码');
+    }
+    final service = _remote;
+    if (service == null) {
+      throw const ApiException(0, 'OFFLINE', '还没登录服务器账号，先重新登录');
+    }
+    await service.changePassword(oldPassword: oldPassword, newPassword: newPassword);
+    _token = service.tokens.token;
+  }
+
   /// 把资料改动同步到服务端（昵称 / 简介 / 头像网络地址）。
   Future<bool> updateRemoteProfile({
     String? nickname,

@@ -297,6 +297,26 @@ class AuthRemoteService {
     });
   }
 
+  /// 修改密码：校验旧密码，成功后服务端会换新 token（其它设备自动下线）
+  Future<void> changePassword({
+    required String oldPassword,
+    required String newPassword,
+  }) {
+    return _guard(() async {
+      final res = await _client
+          .post(
+            ApiConfig.url('/auth/change-password'),
+            headers: _headers(),
+            body: jsonEncode({'oldPassword': oldPassword, 'newPassword': newPassword}),
+          )
+          .timeout(_timeout);
+      if (res.statusCode < 200 || res.statusCode >= 300) _throwFor(res);
+      final data = _decode(res);
+      final token = data['token']?.toString();
+      if (token != null && token.isNotEmpty) await tokens.saveToken(token);
+    });
+  }
+
   /// 登录：邮箱 + 密码；成功后保存 token 并返回用户信息。
   Future<AuthUser> login({
     required String email,

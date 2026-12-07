@@ -610,6 +610,26 @@ async function route(req) {
   }
 
   // 站长重置会员密码：用户忘了密码就找站长，不用手动改数据文件。
+  // 已登录用户自己改密码：要验旧密码，改完换一个 token（其它设备自动下线）
+  if (route === "/auth/change-password" && req.method === "POST") {
+    const user = currentUser(req);
+    if (!user) return json(401, { message: "登录已过期，先重新登录" });
+    const body = await readBody(req);
+    const oldPass = String(body.oldPassword || "");
+    const newPass = String(body.newPassword || "");
+    if (newPass.length < 6) return json(400, { message: "新密码至少 6 位" });
+    if (oldPass === newPass) return json(400, { message: "新密码要和旧密码不一样" });
+    const okOld = user.salt && user.passwordHash
+      ? (await hashPassword(oldPass, user.salt)) === user.passwordHash
+      : false;
+    if (!okOld) return json(401, { message: "旧密码不对" });
+    user.salt = [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, "0")).join("");
+    user.passwordHash = await hashPassword(newPass, user.salt);
+    user.token = [...crypto.getRandomValues(new Uint8Array(24))].map((b) => b.toString(16).padStart(2, "0")).join("");
+    await saveDb();
+    return json(200, { ok: true, token: user.token, message: "密码已更新" });
+  }
+
   if (route === "/auth/reset-password" && req.method === "POST") {
     const key = String(req.headers.get("x-survey-key") || url.searchParams.get("key") || "");
     if (key !== SURVEY_KEY) return json(403, { message: "无权操作" });

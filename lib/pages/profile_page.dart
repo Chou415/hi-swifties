@@ -22,6 +22,7 @@ import '../widgets/ui_kit.dart';
 import '../widgets/update_sheet.dart';
 import 'auth_page.dart';
 import 'badges_page.dart';
+import 'change_password_page.dart';
 import 'compose_post_page.dart';
 import 'edit_profile_page.dart';
 import 'faq_page.dart';
@@ -562,6 +563,12 @@ class _ProfilePageState extends State<ProfilePage> {
                   title: '诊断日志',
                   trailing: DiagLog.length == 0 ? '暂无记录' : '${DiagLog.length} 条',
                   onTap: _showDiag,
+                ),
+                _Entry(
+                  icon: Icons.lock_outline_rounded,
+                  title: '修改密码',
+                  trailing: '安全设置',
+                  onTap: () => _open(const ChangePasswordPage()),
                 ),
                 _Entry(
                   icon: Icons.help_outline_rounded,
