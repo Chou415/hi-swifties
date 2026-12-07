@@ -2,6 +2,9 @@ name: Build unsigned iOS IPA
 
 # 在 macOS 跑者上编译 Flutter iOS 产物，打成未签名 ipa。
 # 下载后用 Windows + Sideloadly + 免费 Apple ID 签名装到真机。
+permissions:
+  contents: write
+
 on:
   workflow_dispatch:
     inputs:
