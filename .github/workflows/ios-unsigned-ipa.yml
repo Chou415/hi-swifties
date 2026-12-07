@@ -57,3 +57,17 @@ jobs:
           path: build/ios/iphoneos/HiSwifties-unsigned.ipa
           if-no-files-found: error
           retention-days: 14
+
+      # 直接挂到 Release，别人不用登录也能下载（Artifact 需要登录）
+      - name: Publish to Release
+        if: startsWith(github.ref, 'refs/heads/ios-')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          TAG="ios-$(date +%Y%m%d-%H%M)"
+          gh release create "$TAG" build/ios/iphoneos/HiSwifties-unsigned.ipa \
+            --title "Hi, Swifties iOS 未签名包 $TAG" \
+            --notes "未签名 ipa：Windows 用 Sideloadly + 免费 Apple ID 自签安装，7 天需重签一次。" \
+            --repo "$GITHUB_REPOSITORY"
+          echo "RELEASE_TAG=$TAG" >> "$GITHUB_ENV" 
