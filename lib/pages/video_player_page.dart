@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
@@ -102,6 +103,13 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
 
       await controller.setPlaybackSpeed(_baseSpeed);
       await controller.play();
+      // 浏览器可能拦带声自动播放：退回静音再播，别让用户以为「点开是死的」
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      if (!mounted || _controller != controller) return;
+      if (!controller.value.isPlaying) {
+        await controller.setVolume(0);
+        await controller.play();
+      }
       setState(() => _loading = false);
       if (widget.startWithComments) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -606,14 +614,14 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
                   ),
                 ),
 
-              // 底部控制条（单击画面可隐藏）
-              if (inited && _showControls)
+              // 底部时长条：常驻可见，可拖动定位；点画面只控制其余按钮显隐
+              if (inited)
                 Positioned(
                   left: 0,
                   right: 0,
                   bottom: 0,
                   child: Container(
-                    padding: const EdgeInsets.fromLTRB(8, 26, 12, 10),
+                    padding: EdgeInsets.fromLTRB(8, _showControls ? 22 : 14, 12, 6),
                     decoration: const BoxDecoration(
                       gradient: LinearGradient(
                         begin: Alignment.bottomCenter,
@@ -621,37 +629,48 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
                         colors: [Color(0xCC000000), Color(0x00000000)],
                       ),
                     ),
-                    child: Row(
-                      children: [
-                        IconButton(
-                          onPressed: _togglePlayPause,
-                          icon: Icon(
-                            c!.value.isPlaying
-                                ? Icons.pause_rounded
-                                : Icons.play_arrow_rounded,
-                            color: Colors.white,
-                            size: 28,
+                    child: ValueListenableBuilder<VideoPlayerValue>(
+                      valueListenable: c!,
+                      builder: (_, value, __) => Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Row(
+                            children: [
+                              if (_showControls)
+                                IconButton(
+                                  onPressed: _togglePlayPause,
+                                  icon: Icon(
+                                    value.isPlaying
+                                        ? Icons.pause_rounded
+                                        : Icons.play_arrow_rounded,
+                                    color: Colors.white,
+                                    size: 28,
+                                  ),
+                                )
+                              else
+                                const SizedBox(width: 4),
+                              Expanded(
+                                child: VideoProgressIndicator(
+                                  c!,
+                                  allowScrubbing: true,
+                                  padding: const EdgeInsets.symmetric(vertical: 7),
+                                  colors: const VideoProgressColors(
+                                    playedColor: Color(0xFFE5636E),
+                                    bufferedColor: Color(0x55FFFFFF),
+                                    backgroundColor: Color(0x33FFFFFF),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Text(
+                                '${_fmt(value.position)} / ${_fmt(value.duration)}',
+                                style: const TextStyle(
+                                    color: Colors.white70, fontSize: 11.5),
+                              ),
+                            ],
                           ),
-                        ),
-                        Expanded(
-                          child: VideoProgressIndicator(
-                            c!,
-                            allowScrubbing: true,
-                            padding: const EdgeInsets.symmetric(vertical: 8),
-                            colors: const VideoProgressColors(
-                              playedColor: Color(0xFFE5636E),
-                              bufferedColor: Color(0x55FFFFFF),
-                              backgroundColor: Color(0x33FFFFFF),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Text(
-                          '${_fmt(c!.value.position)} / ${_fmt(c!.value.duration)}',
-                          style: const TextStyle(
-                              color: Colors.white70, fontSize: 11.5),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),

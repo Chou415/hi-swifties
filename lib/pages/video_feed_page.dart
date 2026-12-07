@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:video_player/video_player.dart';
 
 import '../data/follow_store.dart';
 import '../main.dart';
@@ -226,8 +229,15 @@ class _TopTab extends StatelessWidget {
   }
 }
 
-/// 一屏视频
-class _VideoSlide extends StatelessWidget {
+String _mmss(Duration d) {
+  final total = d.inSeconds;
+  final m = total ~/ 60;
+  final sec = total % 60;
+  return '$m:${sec.toString().padLeft(2, '0')}';
+}
+
+/// 一屏视频：滚到这一屏就自动播放，点画面暂停/继续
+class _VideoSlide extends StatefulWidget {
   final VideoItem video;
   final bool active;
   final VoidCallback onOpenComments;
@@ -240,8 +250,119 @@ class _VideoSlide extends StatelessWidget {
     required this.onFollowChanged,
   });
 
+  @override
+  State<_VideoSlide> createState() => _VideoSlideState();
+}
+
+class _VideoSlideState extends State<_VideoSlide> {
+  VideoPlayerController? _c;
+  bool _ready = false;
+  bool _playing = false;
+  bool _failed = false;
+  bool _muted = false;
+  bool _counted = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.active) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _boot());
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _VideoSlide old) {
+    super.didUpdateWidget(old);
+    if (old.video.id != widget.video.id || old.active != widget.active) {
+      if (widget.active) {
+        _boot();
+      } else {
+        _stop();
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _stop();
+    super.dispose();
+  }
+
+  /// 进屏就开播；浏览器拦自动播放时退回静音再播，并给用户留一个开声音的入口
+  Future<void> _boot() async {
+    await _stop();
+    if (!mounted || !widget.active) return;
+    final url = ListenableProvider.of(context).videos.playUrl(widget.video);
+    if (!VideoUrl.isPlayable(url)) {
+      if (mounted) setState(() => _failed = true);
+      return;
+    }
+    final c = VideoPlayerController.networkUrl(Uri.parse(url.trim()));
+    _c = c;
+    try {
+      await c.initialize();
+      if (!mounted || _c != c) {
+        await c.dispose();
+        return;
+      }
+      await c.setLooping(true);
+      setState(() => _ready = true);
+      await c.play();
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      if (!mounted || _c != c) return;
+      if (!c.value.isPlaying) {
+        await c.setVolume(0);
+        await c.play();
+        if (mounted && _c == c) setState(() => _muted = true);
+      }
+      if (!_counted && (c.value.isPlaying || _muted)) {
+        _counted = true;
+        ListenableProvider.of(context).videos.countPlay(widget.video.id);
+      }
+    } catch (_) {
+      if (mounted && _c == c) setState(() => _failed = true);
+    }
+  }
+
+  Future<void> _stop() async {
+    final c = _c;
+    _c = null;
+    if (c != null) {
+      try {
+        await c.pause();
+      } catch (_) {}
+      await c.dispose();
+    }
+    if (mounted) {
+      setState(() {
+        _ready = false;
+        _playing = false;
+      });
+    }
+  }
+
+  void _toggle() {
+    final c = _c;
+    if (c == null || !_ready) {
+      if (_failed) _openFull();
+      return;
+    }
+    if (c.value.isPlaying) {
+      c.pause();
+    } else {
+      c.play();
+    }
+    setState(() => _playing = c.value.isPlaying);
+  }
+
+  Future<void> _openFull() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => VideoPlayerPage(video: widget.video)),
+    );
+  }
+
   Alignment _watermarkAlignment() {
-    switch (video.watermarkPosition) {
+    switch (widget.video.watermarkPosition) {
       case WatermarkPosition.topLeft:
         return Alignment.topLeft;
       case WatermarkPosition.topRight:
@@ -257,12 +378,12 @@ class _VideoSlide extends StatelessWidget {
 
   Future<void> _play(BuildContext context) async {
     final videos = ListenableProvider.of(context).videos;
-    final url = videos.playUrl(video);
+    final url = videos.playUrl(widget.video);
 
     // 直链就在 App 内播，页面地址才交给浏览器
     if (VideoUrl.isPlayable(url)) {
       await Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => VideoPlayerPage(video: video)),
+        MaterialPageRoute(builder: (_) => VideoPlayerPage(video: widget.video)),
       );
       return;
     }
@@ -276,6 +397,8 @@ class _VideoSlide extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final video = widget.video;
+    final active = widget.active;
     final provider = ListenableProvider.of(context);
     final videos = provider.videos;
     final follow = provider.follow;
@@ -289,12 +412,26 @@ class _VideoSlide extends StatelessWidget {
         loadedComments > 0 ? loadedComments : video.commentCount;
 
     return GestureDetector(
-      onTap: () => _play(context),
+      onTap: _toggle,
+      onDoubleTap: _openFull,
       child: Stack(
         fit: StackFit.expand,
         children: [
-          // 画面（无播放器时用封面占位，保持 9:16 构图）
-          AppImage(path: video.coverAsset, fit: BoxFit.cover),
+          // 画面：就绪后换成真视频，未就绪先用封面占位
+          Positioned.fill(
+            child: _ready && _c != null
+                ? ClipRect(
+                    child: FittedBox(
+                      fit: BoxFit.cover,
+                      child: SizedBox(
+                        width: _c!.value.size.width,
+                        height: _c!.value.size.height,
+                        child: VideoPlayer(_c!),
+                      ),
+                    ),
+                  )
+                : AppImage(path: video.coverAsset, fit: BoxFit.cover),
+          ),
 
           // 上下压暗，保证文字可读
           const DecoratedBox(
@@ -313,20 +450,89 @@ class _VideoSlide extends StatelessWidget {
             ),
           ),
 
-          // 中央播放
-          Center(
-            child: Container(
-              width: 64,
-              height: 64,
-              decoration: BoxDecoration(
-                color: Colors.black.withValues(alpha: 0.35),
-                shape: BoxShape.circle,
-                border: Border.all(color: Colors.white24),
+          // 中央播放键：只在暂停时出现，播放中不挡画面
+          if (_ready && _c != null)
+            ValueListenableBuilder<VideoPlayerValue>(
+              valueListenable: _c!,
+              builder: (_, value, __) {
+                if (value.isPlaying) return const SizedBox.shrink();
+                return Center(
+                  child: GestureDetector(
+                    onTap: _toggle,
+                    child: Container(
+                      width: 64,
+                      height: 64,
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.4),
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white24),
+                      ),
+                      child: const Icon(Icons.play_arrow_rounded,
+                          color: Colors.white, size: 38),
+                    ),
+                  ),
+                );
+              },
+            )
+          else if (!_failed)
+            const Center(
+              child: SizedBox(
+                width: 30,
+                height: 30,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2.4,
+                  color: Colors.white54,
+                ),
               ),
-              child: const Icon(Icons.play_arrow_rounded,
-                  color: Colors.white, size: 38),
+            )
+          else
+            Center(
+              child: GestureDetector(
+                onTap: _openFull,
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: Colors.black54,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: const Text('点这里全屏打开',
+                      style: TextStyle(color: Colors.white, fontSize: 13)),
+                ),
+              ),
             ),
-          ),
+
+          // 静音提示：浏览器拦了自动播放时给个开声音入口
+          if (_muted)
+            Positioned(
+              top: 78,
+              right: 14,
+              child: GestureDetector(
+                onTap: () async {
+                  await _c?.setVolume(1.0);
+                  if (mounted) setState(() => _muted = false);
+                },
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.55),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.volume_off_rounded,
+                          color: Colors.white, size: 15),
+                      SizedBox(width: 4),
+                      Text('点开声音',
+                          style:
+                              TextStyle(color: Colors.white, fontSize: 11.5)),
+                    ],
+                  ),
+                ),
+              ),
+            ),
 
           // 文字水印
           if (video.watermarkText.trim().isNotEmpty)
@@ -466,6 +672,48 @@ class _VideoSlide extends StatelessWidget {
             ),
           ),
 
+          // 底部时长条（跟随播放进度，不用点开也能看到还剩多久）
+          if (_ready && _c != null)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: ValueListenableBuilder<VideoPlayerValue>(
+                valueListenable: _c!,
+                builder: (_, value, __) {
+                  final total = value.duration.inMilliseconds;
+                  final done = value.position.inMilliseconds;
+                  final p = total <= 0 ? 0.0 : (done / total).clamp(0.0, 1.0);
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(right: 12, bottom: 3),
+                        child: Text(
+                          '${_mmss(value.position)} / ${_mmss(value.duration)}',
+                          style: const TextStyle(
+                            color: Colors.white70,
+                            fontSize: 10.5,
+                            shadows: [Shadow(color: Colors.black54, blurRadius: 3)],
+                          ),
+                        ),
+                      ),
+                      SizedBox(
+                        height: 2.5,
+                        child: LinearProgressIndicator(
+                          value: p,
+                          backgroundColor: Colors.white24,
+                          valueColor:
+                              const AlwaysStoppedAnimation(AppColors.primary),
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+
           // 右侧互动栏
           Positioned(
             right: 8,
@@ -521,7 +769,7 @@ class _VideoSlide extends StatelessWidget {
                               authorId: video.authorId,
                               authorName: video.authorName,
                             );
-                            onFollowChanged();
+                            widget.onFollowChanged();
                             if (context.mounted) {
                               ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(
@@ -563,7 +811,7 @@ class _VideoSlide extends StatelessWidget {
                 _ActItem(
                   icon: Icons.chat_bubble_outline,
                   label: '$commentCount',
-                  onTap: onOpenComments,
+                  onTap: widget.onOpenComments,
                 ),
                 const SizedBox(height: 16),
                 _ActItem(
