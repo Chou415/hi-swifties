@@ -4,6 +4,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'diag_log.dart';
+import 'web_image_pick.dart';
 
 /// 选图结果：要么拿到路径，要么带一句能直接显示给用户的原因。
 ///
@@ -34,8 +35,20 @@ class NativeBridge {
 
   /// 带原因的选图，界面据此给出具体提示而不是「没反应」。
   static Future<ImagePickResult> pickImageResult() async {
-    // Web 没有原生通道，只能走 image_picker（返回 blob: URL）
-    if (kIsWeb) return _pickWithPlugin();
+    // Web 走自建的文件选择框：字节当场读好并缓存，不再经 image_picker 转手
+    if (kIsWeb) {
+      final r = await pickImageOnWeb();
+      if (r == null) return const ImagePickResult.fail('已取消选图');
+      if (r.error != null) {
+        DiagLog.add('pick', 'web 选图失败：${r.error}');
+        return ImagePickResult.fail(r.error!);
+      }
+      if (r.url == null || r.url!.isEmpty) {
+        return const ImagePickResult.fail('选到的图没有生成预览地址');
+      }
+      DiagLog.add('pick', 'web 选图成功 ${r.bytes?.length ?? 0}B ${r.mime ?? ''}');
+      return ImagePickResult.ok(r.url);
+    }
 
     // Android 是老的自研通道；iOS 现在也补上了原生实现，
     // 通道不可用时（旧包、插件没注册）再退回 image_picker。

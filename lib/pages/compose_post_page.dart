@@ -111,9 +111,15 @@ class _ComposePostPageState extends State<ComposePostPage> {
       _toast('最多选择 $_maxImages 张图片');
       return;
     }
-    final path = await NativeBridge.pickImage();
-    if (path == null || !mounted) return;
-    setState(() => _images.add(path));
+    final r = await NativeBridge.pickImageResult();
+    if (!mounted) return;
+    if (!r.ok) {
+      // 取消不打扰，真失败要说清原因，不能点了没反应
+      final msg = r.error ?? '选图失败';
+      if (!msg.contains('取消')) _toast(msg);
+      return;
+    }
+    setState(() => _images.add(r.path!));
   }
 
   void _previewImage(int index) {

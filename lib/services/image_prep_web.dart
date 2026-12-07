@@ -3,6 +3,7 @@ import 'dart:html' as html;
 import 'dart:typed_data';
 
 import 'image_mime.dart';
+import 'web_image_pick.dart';
 import 'image_prep.dart';
 
 /// Web 端选图拿到的是 blob: URL，没有磁盘文件。
@@ -13,6 +14,14 @@ import 'image_prep.dart';
 ///    iPhone 直出 4~5MB 的原图能压到 500KB 上下，弱网下上传快好几倍。
 Future<PreparedImage?> prepareImageOnPlatform(String path) async {
   if (!path.startsWith('blob:') && !path.startsWith('data:')) return null;
+
+  // 选图时已经把字节读好、顺手压过了，直接用，省一次 blob 反读
+  final picked = cachedWebPickBytes(path);
+  if (picked != null && picked.isNotEmpty) {
+    var mime = cachedWebPickMime(path) ?? sniffImageMime(picked);
+    if (mime == 'application/octet-stream') mime = 'image/jpeg';
+    return PreparedImage(bytes: picked, mime: mime, path: path);
+  }
 
   final raw = await _rawBytes(path);
   if (raw == null || raw.isEmpty) return null;
