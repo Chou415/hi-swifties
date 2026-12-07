@@ -1889,6 +1889,42 @@ async function route(req) {
     return json(200, { ok: true, removed: before - db.surveys.length, left: db.surveys.length });
   }
 
+  // ——— 批量补货：一次生成 N 个内测码（iOS / 安卓各自成池）———
+  if (route === "/admin/invite/generate" && req.method === "POST") {
+    const body = await readBody(req);
+    const group = body.group === "ios" ? "ios" : "android";
+    const count = Math.max(1, Math.min(Number(body.count || 20), 200));
+    const prefix = (String(body.prefix || (group === "ios" ? "I-" : "A-")).toUpperCase()).slice(0, 6);
+    const charset = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // 去掉 O/0/I/1，避免抄错
+    const exists = new Set(db.invites.map((i) => i.code));
+    const added = [];
+    let guard = 0;
+    while (added.length < count && guard < count * 50) {
+      guard++;
+      let raw = "";
+      for (let k = 0; k < 6; k++) raw += charset[Math.floor(Math.random() * charset.length)];
+      const code = prefix + raw;
+      if (exists.has(code)) continue;
+      exists.add(code);
+      db.invites.push({
+        code, group, reusable: false,
+        note: String(body.note || (group === "ios" ? "内测·iOS 补货" : "内测·安卓 补货")).slice(0, 80),
+        usedBy: null, usedAt: null, assignedTo: null, assignedAt: null,
+      });
+      added.push(code);
+    }
+    await saveDb();
+    const pool = (g) => {
+      const list = db.invites.filter((i) => i.group === g);
+      return {
+        total: list.length,
+        used: list.filter((i) => i.usedBy).length,
+        left: list.filter((i) => !i.usedBy && !i.assignedTo).length,
+      };
+    };
+    return json(200, { ok: true, group, added, pool: pool(group), all: pool("android"), ios: pool("ios") });
+  }
+
   // 站长专用码：可重复注册，不占用内测名额
   if (route === "/admin/invite/add" && req.method === "POST") {
     if ((url.searchParams.get("key") || "") !== SURVEY_KEY) return json(403, { message: "无权访问" });
@@ -1919,10 +1955,16 @@ async function route(req) {
     } else {
       ok = pass === ADMIN_PASS;
     }
-    if (!ok) return json(401, { message: "密码不对" });
+    if (!ok) {
+      const ip = clientIpOf(req);
+      log(`[admin/login] 密码错误 ip=${ip} at=${new Date().toISOString()} len=${pass.length}`);
+      return json(401, { message: "密码不对" });
+    }
     if (!Array.isArray(db.adminSessions)) db.adminSessions = [];
     const now = Date.now();
-    db.adminSessions = db.adminSessions.filter((x) => x.expiresAt > now).slice(-20);
+    // 只清过期会话；上限放到 200，避免审核员互相把对方顶下线
+    db.adminSessions = db.adminSessions.filter((x) => x.expiresAt > now);
+    if (db.adminSessions.length > 200) db.adminSessions = db.adminSessions.slice(-200);
     const token = [...crypto.getRandomValues(new Uint8Array(24))].map((b) => b.toString(16).padStart(2, "0")).join("");
     db.adminSessions.push({ token, createdAt: new Date().toISOString(), expiresAt: now + 7 * 24 * 3600 * 1000 });
     await saveDb();
@@ -1970,6 +2012,43 @@ async function route(req) {
       });
     }
 
+    // ——— 审核员登录链接：按人建会话，谁掉线不会互相影响 ———
+    if (route === "/admin/sessions" && req.method === "GET") {
+      const now = Date.now();
+      return json(200, {
+        items: (db.adminSessions || [])
+          .filter((x) => x.expiresAt > now)
+          .map((x) => ({ name: x.name || "未命名", createdAt: x.createdAt, expiresAt: x.expiresAt, tail: String(x.token).slice(-6) }))
+          .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)),
+      });
+    }
+
+    if (route === "/admin/session/create" && req.method === "POST") {
+      const body = await readBody(req);
+      const name = String(body.name || "").trim().slice(0, 20);
+      if (!name) return json(400, { message: "先写这句话是谁在用" });
+      if (!Array.isArray(db.adminSessions)) db.adminSessions = [];
+      db.adminSessions = db.adminSessions.filter((x) => x.expiresAt > Date.now());
+      const now = Date.now();
+      const token = [...crypto.getRandomValues(new Uint8Array(24))].map((b) => b.toString(16).padStart(2, "0")).join("");
+      const days = Math.max(1, Math.min(Number(body.days || 30), 180));
+      db.adminSessions.push({ token, name, createdAt: new Date().toISOString(), expiresAt: now + days * 24 * 3600 * 1000 });
+      await saveDb();
+      const origin = String(req.headers.get("origin") || "").replace(/\/admin.*$/, "") ||
+        "https://hi-swifties.43-134-216-151.sslip.io";
+      return json(200, { ok: true, name, token, days, link: `${origin}/admin/#token=${token}` });
+    }
+
+    if (route === "/admin/session/revoke" && req.method === "POST") {
+      const body = await readBody(req);
+      const tail = String(body.tail || "").slice(-6);
+      if (!tail) return json(400, { message: "缺少会话标识" });
+      const before = (db.adminSessions || []).length;
+      db.adminSessions = (db.adminSessions || []).filter((x) => String(x.token).slice(-6) !== tail);
+      await saveDb();
+      return json(200, { ok: true, removed: before - db.adminSessions.length });
+    }
+
     if (route === "/admin/password" && req.method === "POST") {
       const body = await readBody(req);
       const oldPass = String(body.oldPassword || "");
@@ -1982,9 +2061,11 @@ async function route(req) {
       if (!okOld) return json(401, { message: "原密码不对" });
       const salt = [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, "0")).join("");
       db.adminPass = { salt, hash: await hashPassword(newPass, salt), updatedAt: new Date().toISOString() };
-      db.adminSessions = [];
+      // 只保留发起改密的这台设备，其他会话作废（不再一刀切把所有人踢掉）
+      const mine = String(req.headers.get("x-admin-token") || "");
+      db.adminSessions = (db.adminSessions || []).filter((x) => x.expiresAt > Date.now() && x.token === mine);
       await saveDb();
-      return json(200, { ok: true, message: "密码已更新，请重新登录" });
+      return json(200, { ok: true, message: "密码已更新，其他设备需重新登录" });
     }
 
     if (route === "/admin/videos" && req.method === "GET") {

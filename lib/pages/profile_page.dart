@@ -36,6 +36,7 @@ import 'post_detail_page.dart';
 import 'release_admin_page.dart';
 import 'records_page.dart';
 import 'search_page.dart';
+import 'station_admin_page.dart';
 import 'stats_page.dart';
 import 'video_feed_page.dart';
 
@@ -566,6 +567,13 @@ class _ProfilePageState extends State<ProfilePage> {
                   trailing: ThemeController.instance.label,
                   onTap: _pickThemeMode,
                 ),
+                if (account?.email == '5669483@qq.com')
+                  _Entry(
+                    icon: Icons.admin_panel_settings_outlined,
+                    title: '站长面板',
+                    trailing: '码池 / 补货 / 审核员',
+                    onTap: () => _open(const StationAdminPage()),
+                  ),
                 _Entry(
                   icon: Icons.system_update_alt_rounded,
                   title: '检查更新',

@@ -386,7 +386,33 @@
         }).join("");
         return '<div class="sec-title">' + label[g] + ' · 共 ' + list.length + '，已注册 ' + used + '，已发未注册 ' + assigned + '，可用 ' + free + '</div>' + rows;
       }).join("");
-      $("list").innerHTML = html;
+      var gen = '<div class="card"><div class="sec-title">补货：批量生成邀请码</div>'
+        + '<div class="pwdbox" style="border:none;margin:0;padding:0">'
+        + '<select id="genGroup"><option value="ios">iOS 码</option><option value="android">安卓码</option></select>'
+        + '<input id="genCount" type="number" min="1" max="200" value="50" placeholder="数量" />'
+        + '<button id="genBtn">生成</button></div>'
+        + '<div class="body" id="genOut" style="margin-top:10px;color:#8B7A7C">一码一人，生成后复制发出去即可。</div></div>';
+      $("list").innerHTML = gen + html;
+      $("genBtn").addEventListener("click", function () {
+        var g = $("genGroup").value, n = Number($("genCount").value || 50);
+        $("genBtn").disabled = true;
+        req("/admin/invite/generate", { method: "POST", body: JSON.stringify({ group: g, count: n }) })
+          .then(function (r) {
+            var out = $("genOut");
+            out.innerHTML = '已生成 ' + r.added.length + ' 个，剩余可用 ' + r.pool.left
+              + ' 个。<button id="copyCodes" style="margin-left:8px">复制全部</button>'
+              + '<div style="font-family:ui-monospace,monospace;white-space:pre-wrap;margin-top:8px;color:#3A2A2C">' + r.added.join("  ") + '</div>';
+            $("copyCodes").addEventListener("click", function () {
+              var txt = r.added.join("\n");
+              if (navigator.clipboard) navigator.clipboard.writeText(txt).then(function () { flash("已复制 " + r.added.length + " 个码"); });
+              else { var ta = document.createElement("textarea"); ta.value = txt; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove(); flash("已复制"); }
+            });
+            flash("补货完成");
+            setTimeout(renderInvites, 900);
+          })
+          .catch(function (e) { flash(e.message); })
+          .then(function () { $("genBtn").disabled = false; });
+      });
       Array.prototype.forEach.call(document.querySelectorAll(".card[data-code] button"), function (b) {
         b.addEventListener("click", function () {
           var code = b.closest(".card").getAttribute("data-code");
@@ -398,13 +424,58 @@
     }).catch(function (e) { $("list").innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
   }
 
+  function loadSessions() {
+    req("/admin/sessions").then(function (d) {
+      var el = $("sessList");
+      if (!el) return;
+      if (!d.items.length) { el.innerHTML = '<span style="color:#8B7A7C">当前没有有效登录</span>'; return; }
+      el.innerHTML = d.items.map(function (x) {
+        return '<div style="display:flex;align-items:center;justify-content:space-between;padding:6px 0;border-top:1px solid #F3E7E9">'
+          + '<span>' + esc(x.name) + ' <span style="color:#8B7A7C;font-size:12px">…' + esc(x.tail) + ' · 到期 ' + when(new Date(x.expiresAt).toISOString()) + '</span></span>'
+          + '<button data-tail="' + esc(x.tail) + '" class="revoke">踢下线</button></div>';
+      }).join("");
+      Array.prototype.forEach.call(document.querySelectorAll(".revoke"), function (b) {
+        b.addEventListener("click", function () {
+          req("/admin/session/revoke", { method: "POST", body: JSON.stringify({ tail: b.getAttribute("data-tail") }) })
+            .then(function () { flash("已踢下线"); loadSessions(); })
+            .catch(function (e) { flash(e.message); });
+        });
+      });
+    }).catch(function () {});
+  }
+
   function renderSettings() {
-    $("list").innerHTML = '<div class="card"><div class="sec-title">改管理员密码</div>'
+    var sess = '<div class="card"><div class="sec-title">审核员登录</div>'
+      + '<div class="pwdbox" style="border:none;margin:0;padding:0">'
+      + '<input id="sessName" placeholder="谁在用，如 小周" />'
+      + '<input id="sessDays" type="number" min="1" max="180" value="30" placeholder="有效期天数" />'
+      + '<button id="sessBtn">生成登录链接</button></div>'
+      + '<div class="body" id="sessOut" style="margin-top:10px;color:#8B7A7C">发链接给对方，点开即登录，不用记密码，也不会互相顶号。</div>'
+      + '<div class="body" id="sessList" style="margin-top:10px"></div></div>';
+    $("list").innerHTML = sess + '<div class="card"><div class="sec-title">改管理员密码</div>'
       + '<div class="pwdbox" style="border:none;margin:0;padding:0">'
       + '<input id="oldPw" type="password" placeholder="原密码" />'
       + '<input id="newPw" type="password" placeholder="新密码（至少 8 位）" />'
       + '<button id="pwdBtn">保存新密码</button></div>'
       + '<div class="body" style="margin-top:10px;color:#8B7A7C">改完所有会话会失效，需要重新登录。</div></div>';
+    loadSessions();
+    $("sessBtn").addEventListener("click", function () {
+      var n = $("sessName").value.trim();
+      if (!n) { flash("先写这句话是谁在用"); return; }
+      req("/admin/session/create", { method: "POST", body: JSON.stringify({ name: n, days: Number($("sessDays").value || 30) }) })
+        .then(function (r) {
+          var link = r.link.replace(/^https?:\/\/[^/]+/, location.origin);
+          $("sessOut").innerHTML = '已生成：<div style="font-family:ui-monospace,monospace;font-size:12px;word-break:break-all;margin-top:6px;color:#3A2A2C">'
+            + esc(link) + '</div><button id="copyLink" style="margin-top:8px">复制链接</button>';
+          $("copyLink").addEventListener("click", function () {
+            if (navigator.clipboard) navigator.clipboard.writeText(link).then(function () { flash("已复制"); });
+            else { var ta = document.createElement("textarea"); ta.value = link; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove(); }
+          });
+          $("sessName").value = "";
+          loadSessions();
+        })
+        .catch(function (e) { flash(e.message); });
+    });
     $("pwdBtn").addEventListener("click", function () {
       var o = $("oldPw").value.trim(), n = $("newPw").value.trim();
       if (!o || !n) { flash("两个都填一下"); return; }
