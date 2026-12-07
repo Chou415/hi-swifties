@@ -16,7 +16,10 @@ class ApiClient {
   static final ApiClient instance = ApiClient._();
 
   final http.Client _client = http.Client();
-  static const Duration _timeout = Duration(seconds: 15);
+  static const Duration _timeout = Duration(seconds: 20);
+
+  /// 手填地址失效时只回退一次，避免无限重试
+  bool _healedBase = false;
 
   /// 由 main() 注入：() => auth.token
   String? Function()? tokenProvider;
@@ -72,10 +75,22 @@ class ApiClient {
     try {
       res = await run().timeout(timeout ?? _timeout);
     } on TimeoutException {
+      // 手机上残留的手填地址（旧服务器）会一直等到超时：自动清掉并改用内置地址重试
+      if (!_healedBase && ApiConfig.hasRuntimeOverride) {
+        _healedBase = true;
+        await ApiConfig.saveRuntimeBase('');
+        return _send(run, timeout: timeout);
+      }
       throw const ApiException(0, 'TIMEOUT', '连接服务器超时，请检查网络');
     } on ApiException {
       rethrow;
     } catch (e) {
+      // 连不上多半也是旧地址残留，同样回退一次
+      if (!_healedBase && ApiConfig.hasRuntimeOverride) {
+        _healedBase = true;
+        await ApiConfig.saveRuntimeBase('');
+        return _send(run, timeout: timeout);
+      }
       throw ApiException(0, 'NETWORK_ERROR', '无法连接服务器：$e');
     }
 
