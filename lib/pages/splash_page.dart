@@ -1,13 +1,17 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:video_player/video_player.dart';
 
 import '../main.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import 'auth_page.dart';
 
-/// 启动页：品牌渐变 + 「Hi, Swifties」淡入 + 手写签名逐行浮现并掠过一点光
+/// 启动页（两段式）：
+/// 1. 生日限定窗口内（12/8–12/12）先播 7.2s 生日开屏视频，可跳过；
+/// 2. 再播优化后的品牌 logo 开屏动画（最后一段），随后按登录态进 App。
+/// 窗口外直接从品牌段开始。
 class SplashPage extends StatefulWidget {
   const SplashPage({super.key});
 
@@ -19,10 +23,19 @@ class _SplashPageState extends State<SplashPage> with TickerProviderStateMixin {
   /// 声波循环
   late final AnimationController _wave;
 
-  /// 主时间轴：0 标题 → 0.65 手写浮现 → 1.9 光泽扫过 → 3.6 进 App
+  /// 品牌段主时间轴：0 标题 → 0.5 手写浮现 → 1.5 光泽扫过 → 2.8 进 App
   late final AnimationController _seq;
 
-  static const int _seqMs = 3800;
+  static const int _seqMs = 2800;
+
+  /// 生日视频
+  VideoPlayerController? _video;
+  bool _videoReady = false;
+  bool _videoPaused = false;
+
+  /// 是否走生日段；品牌段是否已开始（防止视频结束/跳过重复触发）
+  late final bool _showBirthday;
+  bool _brandStarted = false;
 
   @override
   void initState() {
@@ -34,24 +47,90 @@ class _SplashPageState extends State<SplashPage> with TickerProviderStateMixin {
     _seq = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: _seqMs),
-    )..forward();
-    _goNext();
+    );
+    _showBirthday = _inBirthdayWindow();
+    if (_showBirthday) {
+      _initVideo();
+    } else {
+      _startBrand();
+    }
   }
 
-  Future<void> _goNext() async {
-    await Future.delayed(const Duration(milliseconds: _seqMs));
+  /// 生日限定窗口：12 月 8 日 – 12 月 12 日（本地时间），12 日结束后恢复纯品牌开屏
+  bool _inBirthdayWindow() {
+    final n = DateTime.now();
+    return n.month == 12 && n.day >= 8 && n.day <= 12;
+  }
+
+  Future<void> _initVideo() async {
+    final c = VideoPlayerController.asset('assets/opening/birthday-opening.mp4');
+    _video = c;
+    try {
+      await c.initialize();
+      await c.setLooping(false);
+      c.addListener(_onVideoTick);
+      if (!mounted) return;
+      setState(() => _videoReady = true);
+      await c.play();
+    } catch (_) {
+      // 资源缺失/解码失败时不卡启动，直接进品牌段
+      if (!mounted) return;
+      _goBrand();
+    }
+  }
+
+  void _onVideoTick() {
+    final c = _video;
+    if (c == null || !c.value.isInitialized) return;
+    if (c.value.position >= c.value.duration - const Duration(milliseconds: 150)) {
+      _goBrand();
+    }
+  }
+
+  void _toggleVideo() {
+    final c = _video;
+    if (c == null || !c.value.isInitialized) return;
+    if (c.value.isPlaying) {
+      c.pause();
+      setState(() => _videoPaused = true);
+    } else {
+      c.play();
+      setState(() => _videoPaused = false);
+    }
+  }
+
+  void _goBrand() {
+    if (_brandStarted) return;
+    _brandStarted = true;
+    _video?.pause();
+    if (!mounted) return;
+    setState(() {});
+    _startBrand();
+  }
+
+  void _startBrand() {
+    _seq.forward();
+    Future.delayed(const Duration(milliseconds: _seqMs + 150), _enterApp);
+  }
+
+  Future<void> _enterApp() async {
     if (!mounted) return;
     final auth = ListenableProvider.of(context).auth;
     Navigator.of(context).pushReplacement(
-      MaterialPageRoute(
-        builder: (_) =>
+      PageRouteBuilder(
+        transitionDuration: const Duration(milliseconds: 420),
+        pageBuilder: (_, __, ___) =>
             auth.isLoggedIn ? const MainScaffold() : const AuthPage(),
+        transitionsBuilder: (_, anim, __, child) =>
+            FadeTransition(opacity: anim, child: child),
       ),
     );
   }
 
   @override
   void dispose() {
+    _video?.removeListener(_onVideoTick);
+    _video?.dispose();
     _wave.dispose();
     _seq.dispose();
     super.dispose();
@@ -67,6 +146,127 @@ class _SplashPageState extends State<SplashPage> with TickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
+    if (_showBirthday && !_brandStarted) return _birthdayStage();
+    return _brandStage();
+  }
+
+  // ================= 第一段：生日开屏视频 =================
+  Widget _birthdayStage() {
+    return Scaffold(
+      backgroundColor: const Color(0xFF080C18),
+      body: Stack(
+        children: [
+          Center(
+            child: _videoReady && _video != null
+                ? GestureDetector(
+                    onTap: _toggleVideo,
+                    child: AspectRatio(
+                      aspectRatio: _video!.value.aspectRatio,
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          VideoPlayer(_video!),
+                          if (_videoPaused)
+                            Container(
+                              width: 72,
+                              height: 72,
+                              decoration: BoxDecoration(
+                                color: Colors.black.withValues(alpha: 0.4),
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(Icons.play_arrow_rounded,
+                                  color: Colors.white, size: 40),
+                            ),
+                        ],
+                      ),
+                    ),
+                  )
+                : const SizedBox(
+                    width: 42,
+                    height: 42,
+                    child: CircularProgressIndicator(
+                        strokeWidth: 2.4, color: Colors.white24),
+                  ),
+          ),
+          // 顶部渐变 + 跳过
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: Container(
+              height: 96,
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Colors.black.withValues(alpha: 0.45),
+                    Colors.transparent,
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            top: 0,
+            right: 8,
+            child: SafeArea(
+              child: TextButton.icon(
+                onPressed: _goBrand,
+                icon: const Icon(Icons.skip_next_rounded,
+                    color: Colors.white70, size: 18),
+                label: const Text('跳过',
+                    style: TextStyle(color: Colors.white70, fontSize: 13)),
+                style: TextButton.styleFrom(
+                  backgroundColor: Colors.white.withValues(alpha: 0.10),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(20)),
+                ),
+              ),
+            ),
+          ),
+          // 底部进度条
+          Positioned(
+            left: 28,
+            right: 28,
+            bottom: 26,
+            child: SafeArea(
+              top: false,
+              child: _videoProgress(),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _videoProgress() {
+    final c = _video;
+    if (c == null || !c.value.isInitialized) {
+      return const SizedBox(height: 2);
+    }
+    return AnimatedBuilder(
+      animation: c,
+      builder: (context, _) {
+        final dur = c.value.duration.inMilliseconds;
+        final pos = c.value.position.inMilliseconds;
+        final v = dur <= 0 ? 0.0 : (pos / dur).clamp(0.0, 1.0);
+        return ClipRRect(
+          borderRadius: BorderRadius.circular(2),
+          child: LinearProgressIndicator(
+            value: v,
+            minHeight: 2.5,
+            backgroundColor: Colors.white.withValues(alpha: 0.18),
+            valueColor:
+                const AlwaysStoppedAnimation<Color>(Color(0xFFBFD8FF)),
+          ),
+        );
+      },
+    );
+  }
+
+  // ================= 第二段：品牌 logo 开屏（优化版） =================
+  Widget _brandStage() {
     return Scaffold(
       body: Container(
         decoration: const BoxDecoration(
@@ -78,79 +278,142 @@ class _SplashPageState extends State<SplashPage> with TickerProviderStateMixin {
         ),
         child: Stack(
           children: [
-            Positioned(
-              top: -120,
-              right: -90,
-              child: _Glow(size: 320, color: Colors.white.withOpacity(0.14)),
-            ),
-            Positioned(
-              bottom: -140,
-              left: -110,
-              child: _Glow(
-                size: 360,
-                color: const Color(0xFFFFD9DE).withOpacity(0.22),
-              ),
+            // 呼吸光晕
+            AnimatedBuilder(
+              animation: _wave,
+              builder: (context, _) {
+                final breathe = 0.5 + 0.5 * math.sin(_wave.value * 2 * math.pi);
+                return Stack(
+                  children: [
+                    Positioned(
+                      top: -120,
+                      right: -90,
+                      child: _Glow(
+                        size: 320 + 26 * breathe,
+                        color: Colors.white.withValues(
+                            alpha: 0.14 + 0.05 * breathe),
+                      ),
+                    ),
+                    Positioned(
+                      bottom: -140,
+                      left: -110,
+                      child: _Glow(
+                        size: 360 + 30 * (1 - breathe),
+                        color: const Color(0xFFFFD9DE).withValues(
+                            alpha: 0.20 + 0.06 * (1 - breathe)),
+                      ),
+                    ),
+                  ],
+                );
+              },
             ),
             SafeArea(
               child: Center(
                 child: AnimatedBuilder(
                   animation: _seq,
                   builder: (context, _) {
-                    final intro = _ease(_phase(0, 650));
-                    final reveal = _phase(650, 1350);
-                    final glint = _phase(1900, 1050);
+                    final intro = _ease(_phase(0, 520));
+                    final reveal = _phase(450, 1050);
+                    final glint = _phase(1500, 800);
+                    final waveA =
+                        _phase(1150, 450) * (1 - _phase(2250, 450));
+                    final quoteA = _phase(1650, 550);
                     return Opacity(
                       opacity: intro,
                       child: Transform.translate(
                         offset: Offset(0, 18 * (1 - intro)),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            const Text(
-                              'Hi, Swifties',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 36,
-                                fontWeight: FontWeight.bold,
-                                letterSpacing: 1.2,
+                        child: Transform.scale(
+                          scale: 0.985 + 0.015 * intro,
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              // 品牌字标：字距随入场微微展开
+                              AnimatedBuilder(
+                                animation: _seq,
+                                builder: (context, _) {
+                                  final ls = 1.2 + 1.8 * intro;
+                                  return Text(
+                                    'Hi, Swifties',
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 36,
+                                      fontWeight: FontWeight.bold,
+                                      letterSpacing: ls,
+                                    ),
+                                  );
+                                },
                               ),
-                            ),
-                            const SizedBox(height: AppSpacing.gapMedium),
-                            _HandwrittenSignature(
-                              reveal: _ease(reveal),
-                              glint: glint,
-                            ),
-                            const SizedBox(height: 22),
-                            _SoundWave(controller: _wave),
-                            const SizedBox(height: AppSpacing.gapMedium),
-                            Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 26),
-                              child: Text(
-                                'Long live the walls we crashed through.',
-                                textAlign: TextAlign.center,
-                                style: AppTextStyles.captionStyle(context).copyWith(
-                                  color: Colors.white.withValues(alpha: 0.74),
-                                  fontSize: 13.5,
-                                  height: 1.5,
-                                  letterSpacing: 0.3,
-                                  fontStyle: FontStyle.italic,
+                              const SizedBox(height: AppSpacing.gapMedium),
+                              _HandwrittenSignature(
+                                reveal: _ease(reveal),
+                                glint: glint,
+                              ),
+                              const SizedBox(height: 22),
+                              Opacity(
+                                opacity: waveA,
+                                child: _SoundWave(controller: _wave),
+                              ),
+                              const SizedBox(height: AppSpacing.gapMedium),
+                              Opacity(
+                                opacity: quoteA,
+                                child: Padding(
+                                  padding:
+                                      const EdgeInsets.symmetric(horizontal: 26),
+                                  child: Text(
+                                    'Long live the walls we crashed through.',
+                                    textAlign: TextAlign.center,
+                                    style: AppTextStyles.captionStyle(context)
+                                        .copyWith(
+                                      color: Colors.white.withValues(alpha: 0.74),
+                                      fontSize: 13.5,
+                                      height: 1.5,
+                                      letterSpacing: 0.3,
+                                      fontStyle: FontStyle.italic,
+                                    ),
+                                  ),
                                 ),
                               ),
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              '2006 – 2026',
-                              style: AppTextStyles.captionStyle(context).copyWith(
-                                color: Colors.white54,
-                                fontSize: 11.5,
-                                letterSpacing: 1.6,
+                              const SizedBox(height: 8),
+                              Opacity(
+                                opacity: quoteA,
+                                child: Text(
+                                  '2006 – 2026',
+                                  style: AppTextStyles.captionStyle(context)
+                                      .copyWith(
+                                    color: Colors.white54,
+                                    fontSize: 11.5,
+                                    letterSpacing: 1.6,
+                                  ),
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     );
                   },
+                ),
+              ),
+            ),
+            // 底部细进度线
+            Positioned(
+              left: 48,
+              right: 48,
+              bottom: 34,
+              child: SafeArea(
+                top: false,
+                child: AnimatedBuilder(
+                  animation: _seq,
+                  builder: (context, _) => ClipRRect(
+                    borderRadius: BorderRadius.circular(2),
+                    child: LinearProgressIndicator(
+                      value: _seq.value,
+                      minHeight: 2,
+                      backgroundColor: Colors.white.withValues(alpha: 0.16),
+                      valueColor:
+                          const AlwaysStoppedAnimation<Color>(Colors.white70),
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -274,7 +537,7 @@ class _SparklePainter extends CustomPainter {
       ..shader = RadialGradient(
         colors: [
           Color.fromRGBO(255, 246, 242, 0.55 * strength),
-          Color.fromRGBO(255, 226, 232, 0.0),
+          const Color.fromRGBO(255, 226, 232, 0.0),
         ],
       ).createShader(Rect.fromCircle(center: c, radius: r * 2.6));
     canvas.drawCircle(c, r * 2.6, halo);
@@ -315,7 +578,7 @@ class _Glow extends StatelessWidget {
         height: size,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          gradient: RadialGradient(colors: [color, color.withOpacity(0)]),
+          gradient: RadialGradient(colors: [color, color.withValues(alpha: 0)]),
         ),
       ),
     );
@@ -352,7 +615,8 @@ class _SoundWave extends StatelessWidget {
                   width: 4,
                   height: height,
                   decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.75 + 0.25 * wave),
+                    color: Colors.white
+                        .withValues(alpha: 0.75 + 0.25 * wave),
                     borderRadius: BorderRadius.circular(3),
                   ),
                 ),
