@@ -34,6 +34,9 @@ const API_PREFIXES = ["/api", "/auth", "/admin", "/uploads/", "/v/", "/health"];
 const MIME = {
   ".html": "text/html; charset=utf-8",
   ".apk": "application/vnd.android.package-archive",
+  ".mp4": "video/mp4",
+  ".m4v": "video/mp4",
+  ".mov": "video/quicktime",
   ".js": "application/javascript; charset=utf-8",
   ".mjs": "application/javascript; charset=utf-8",
   ".json": "application/json; charset=utf-8",

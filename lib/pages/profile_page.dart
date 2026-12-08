@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 
 import '../app_version.dart';
-import '../data/album_data.dart';
 import '../data/api_client.dart';
 import '../data/auth_api.dart';
 import '../services/native_bridge.dart';
@@ -23,7 +22,8 @@ import '../widgets/ui_kit.dart';
 import '../widgets/update_sheet.dart';
 import 'auth_page.dart';
 import 'badges_page.dart';
-import 'song_wall_page.dart';
+import 'daigou_shop_page.dart';
+import 'splash_demo_page.dart';
 import 'change_password_page.dart';
 import 'compose_post_page.dart';
 import 'edit_profile_page.dart';
@@ -525,14 +525,24 @@ class _ProfilePageState extends State<ProfilePage> {
               ],
             ),
             _EntryGroup(
-              title: '音乐',
+              title: '官方代购',
               children: [
                 _Entry(
-                  icon: Icons.library_music_outlined,
-                  title: '歌单墙',
-                  trailing:
-                      '${AlbumData.albums.fold<int>(0, (a, b) => a + b.tracks.length)} 首 · ${AlbumData.albums.length} 张专辑',
-                  onTap: () => _open(const SongWallPage()),
+                  icon: Icons.storefront_outlined,
+                  title: 'TaylorX 代购小店',
+                  trailing: '正版拼团 · 直邮',
+                  onTap: () => _open(const DaigouShopPage()),
+                ),
+              ],
+            ),
+            _EntryGroup(
+              title: '主题活动',
+              children: [
+                _Entry(
+                  icon: Icons.cake_outlined,
+                  title: '生日开屏动画',
+                  trailing: '7.2s · 12·13 限定',
+                  onTap: () => _open(const SplashDemoPage()),
                 ),
               ],
             ),

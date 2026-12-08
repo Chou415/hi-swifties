@@ -1,7 +1,7 @@
 name: hi_swifties
 description: Hi, Swifties —— Taylor Swift 粉丝站 Flutter App
 publish_to: 'none'
-version: 2.9.25+56
+version: 2.9.26+57
 
 environment:
   sdk: '>=3.0.0 <4.0.0'
@@ -43,6 +43,8 @@ flutter:
     - assets/avatars/
     - assets/news/
     - assets/handwriting/
+    - assets/daigou/
+    - assets/opening/
   # 手写体：Caveat（SIL OFL 1.1），用于开屏页签名打字机效果
   fonts:
     - family: Handwritten
