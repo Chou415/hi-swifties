@@ -10,6 +10,7 @@ import '../services/native_bridge.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../utils/video_url.dart';
+import '../widgets/adaptive_photo.dart';
 import '../widgets/app_image.dart';
 import '../widgets/ui_kit.dart';
 import '../widgets/video_card.dart';
@@ -416,6 +417,18 @@ class _PostCardState extends State<_PostCard> {
               ),
             ),
           ),
+        ),
+      );
+    }
+
+    // 自适应版式：单图按真实比例完整展示；多图保持三宫格/横排
+    if (images.length == 1) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(AppSpacing.radiusImage),
+        child: AdaptivePhoto(
+          path: images.first,
+          fit: BoxFit.cover,
+          maxHeight: 460,
         ),
       );
     }

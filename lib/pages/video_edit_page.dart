@@ -1,4 +1,9 @@
+import 'dart:io';
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:video_player/video_player.dart';
 
 import '../data/auth_api.dart';
 import '../data/draft_store.dart';
@@ -54,6 +59,9 @@ class _VideoEditPageState extends State<VideoEditPage> {
   String _ratio = '9:16';
   String _quality = '1080p';
   double _speed = 1.0;
+
+  /// 选中视频后识别到的真实分辨率（仅用于提示，画幅仍就近映射到三个预设）
+  Size? _detectedSize;
 
   WatermarkPosition _watermarkPosition = WatermarkPosition.bottomLeft;
   double _watermarkOpacity = 0.65;
@@ -204,8 +212,44 @@ class _VideoEditPageState extends State<VideoEditPage> {
       _remoteUrl = null;
       _uploadProgress = 0;
       _urlController.text = path;
+      _detectedSize = null;
     });
+    await _detectVideoRatio(path);
     await _uploadVideo();
+  }
+
+  /// 读视频真实分辨率，就近映射到 9:16 / 1:1 / 16:9，
+  /// 避免横屏视频被默认当成竖屏、播放时两边被裁。
+  Future<void> _detectVideoRatio(String path) async {
+    VideoPlayerController? controller;
+    try {
+      controller = kIsWeb
+          ? VideoPlayerController.networkUrl(Uri.parse(path))
+          : VideoPlayerController.file(File(path));
+      await controller.initialize().timeout(const Duration(seconds: 8));
+      final size = controller.value.size;
+      if (!mounted || size.width <= 0 || size.height <= 0) return;
+      final ar = size.width / size.height;
+      double dist(double a, double b) => (math.log(a) - math.log(b)).abs();
+      const presets = {'9:16': 9 / 16, '1:1': 1.0, '16:9': 16 / 9};
+      var best = '9:16';
+      var bestDist = double.infinity;
+      presets.forEach((k, v) {
+        final d = dist(ar, v);
+        if (d < bestDist) {
+          bestDist = d;
+          best = k;
+        }
+      });
+      setState(() {
+        _detectedSize = size;
+        _ratio = best;
+      });
+    } catch (_) {
+      // 识别失败不阻塞投稿，用户仍可手动选画幅
+    } finally {
+      await controller?.dispose();
+    }
   }
 
   /// 选完就传：本地路径别人打不开，只有云端直链才能被其他粉丝看见、才能内播。
@@ -733,6 +777,17 @@ class _VideoEditPageState extends State<VideoEditPage> {
                 );
               }).toList(),
             ),
+            if (_detectedSize != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  '已识别视频实际尺寸 ${_detectedSize!.width.round()}×${_detectedSize!.height.round()}，已按比例选好画幅，也可以手动调整',
+                  style: AppTextStyles.captionStyle(context).copyWith(
+                    color: AppColors.primary,
+                    fontSize: 11.5,
+                  ),
+                ),
+              ),
             const SizedBox(height: AppSpacing.gapSmall),
             _LabelRow(label: '画质'),
             Wrap(

@@ -5,6 +5,7 @@ import '../main.dart';
 import '../models/post.dart';
 import '../models/video_item.dart';
 import '../theme/app_colors.dart';
+import '../utils/video_url.dart';
 import '../widgets/app_image.dart';
 import '../widgets/ui_kit.dart';
 import 'compose_post_page.dart';
@@ -460,12 +461,18 @@ class _PublishedVideoTile extends StatelessWidget {
                 color: AppColors.primaryLight,
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: video.coverAsset.isEmpty
-                  ? const Icon(Icons.videocam_outlined, size: 20, color: AppColors.primary)
-                  : ClipRRect(
-                      borderRadius: BorderRadius.circular(12),
-                      child: AppImage(path: video.coverAsset),
-                    ),
+              child: () {
+                final cover = effectiveVideoCover(
+                  coverAsset: video.coverAsset,
+                  url: video.url,
+                );
+                return cover.isEmpty
+                    ? const Icon(Icons.videocam_outlined, size: 20, color: AppColors.primary)
+                    : ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: AppImage(path: cover),
+                      );
+              }(),
             ),
             const SizedBox(width: 12),
             Expanded(

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
@@ -395,6 +396,93 @@ class _VideoSlideState extends State<_VideoSlide> {
     );
   }
 
+  /// 封面/首帧：优先投稿封面，其次服务端截帧，最后占位
+  Widget _coverLayer(VideoItem video, BoxFit fit) {
+    if (video.coverAsset.trim().isNotEmpty) {
+      return AppImage(path: video.coverAsset, fit: fit);
+    }
+    final poster = videoPosterUrlOf(video.url);
+    if (poster != null) {
+      return Image.network(
+        poster,
+        fit: fit,
+        filterQuality: FilterQuality.low,
+        gaplessPlayback: true,
+        errorBuilder: (_, __, ___) => AppImage(path: '', fit: fit),
+      );
+    }
+    return AppImage(path: '', fit: fit);
+  }
+
+  /// 自适应画面：
+  /// - 竖屏（9:16 等）：cover 铺满整屏，保持沉浸式；
+  /// - 横屏/方形：模糊封面垫底 + 视频按真实比例完整居中，不裁掉两边内容；
+  /// - 未初始化时按投稿画幅走同一套布局，避免先闪一下错误裁剪。
+  Widget _buildMedia(VideoItem video) {
+    final c = _c;
+    final ready = _ready && c != null && c.value.isInitialized;
+    final ar = ready && c.value.aspectRatio > 0
+        ? c.value.aspectRatio
+        : video.aspectRatio;
+    final wide = ar >= 0.85;
+
+    if (!ready) {
+      if (!wide) {
+        return Positioned.fill(child: _coverLayer(video, BoxFit.cover));
+      }
+      return Positioned.fill(
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            ImageFiltered(
+              imageFilter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+              child: _coverLayer(video, BoxFit.cover),
+            ),
+            Center(
+              child: AspectRatio(
+                aspectRatio: ar,
+                child: _coverLayer(video, BoxFit.contain),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (!wide) {
+      return Positioned.fill(
+        child: ClipRect(
+          child: FittedBox(
+            fit: BoxFit.cover,
+            child: SizedBox(
+              width: c.value.size.width,
+              height: c.value.size.height,
+              child: VideoPlayer(c),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Positioned.fill(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          ImageFiltered(
+            imageFilter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+            child: _coverLayer(video, BoxFit.cover),
+          ),
+          Center(
+            child: AspectRatio(
+              aspectRatio: c.value.aspectRatio > 0 ? c.value.aspectRatio : ar,
+              child: VideoPlayer(c),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final video = widget.video;
@@ -417,32 +505,8 @@ class _VideoSlideState extends State<_VideoSlide> {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          // 画面：就绪后换成真视频，未就绪先用封面占位
-          Positioned.fill(
-            child: _ready && _c != null
-                ? ClipRect(
-                    child: FittedBox(
-                      fit: BoxFit.cover,
-                      child: SizedBox(
-                        width: _c!.value.size.width,
-                        height: _c!.value.size.height,
-                        child: VideoPlayer(_c!),
-                      ),
-                    ),
-                  )
-                : (video.coverAsset.trim().isNotEmpty
-                    ? AppImage(path: video.coverAsset, fit: BoxFit.cover)
-                    : (videoPosterUrlOf(video.url) != null
-                        ? Image.network(
-                            videoPosterUrlOf(video.url)!,
-                            fit: BoxFit.cover,
-                            filterQuality: FilterQuality.low,
-                            gaplessPlayback: true,
-                            errorBuilder: (_, __, ___) =>
-                                AppImage(path: '', fit: BoxFit.cover),
-                          )
-                        : AppImage(path: '', fit: BoxFit.cover))),
-          ),
+          // 画面：竖屏铺满裁剪；横屏/方形完整显示，模糊封面垫底
+          _buildMedia(video),
 
           // 上下压暗，保证文字可读
           const DecoratedBox(

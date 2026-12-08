@@ -11,6 +11,7 @@ import '../models/post.dart';
 import '../services/native_bridge.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
+import '../widgets/adaptive_photo.dart';
 import '../widgets/app_image.dart';
 import 'image_viewer_page.dart';
 import 'user_profile_page.dart';
@@ -409,11 +410,10 @@ class _PostDetailPageState extends State<PostDetailPage> {
                             ),
                           ),
                         ),
-                        child: AppImage(
+                        child: AdaptivePhoto(
                           path: entry.value,
-                          width: double.infinity,
-                          height: 200,
                           radius: AppSpacing.radiusImage,
+                          fit: BoxFit.contain,
                         ),
                       ),
                     ),

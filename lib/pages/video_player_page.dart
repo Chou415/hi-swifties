@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
@@ -9,6 +10,7 @@ import '../main.dart';
 import '../models/video_item.dart';
 import '../services/video_share.dart';
 import '../theme/app_colors.dart';
+import '../utils/video_url.dart';
 import '../widgets/video_comments_sheet.dart';
 import 'user_profile_page.dart';
 import '../services/native_bridge.dart';
@@ -24,16 +26,6 @@ import '../widgets/app_image.dart';
 /// - 投稿字幕按时段叠在画面底部
 /// - 投稿水印按设定位置叠在画面上
 /// - 单击显隐控制条 / 双击暂停播放 / 长按 1.5 倍速
-
-/// 由视频直链推封面直链：/v/<id>.mp4 → /v/<id>.jpg（服务端现截首帧）
-String? videoPosterUrlOf(String url) {
-  final u = Uri.tryParse(url.trim());
-  if (u == null || !u.path.contains('/v/')) return null;
-  final m = RegExp(r'\.(mp4|mov|webm)$', caseSensitive: false).firstMatch(u.path);
-  if (m == null) return null;
-  final p = u.path.replaceRange(m.start, m.end, '.jpg');
-  return u.replace(path: p, query: '').toString();
-}
 
 class VideoPlayerPage extends StatefulWidget {
   final VideoItem video;
@@ -223,6 +215,24 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
     return hit;
   }
 
+  /// 封面/首帧（用于横屏视频的模糊背景）
+  Widget _coverWidget(BoxFit fit) {
+    if (widget.video.coverAsset.trim().isNotEmpty) {
+      return AppImage(path: widget.video.coverAsset, fit: fit);
+    }
+    final poster = videoPosterUrlOf(widget.video.url);
+    if (poster != null) {
+      return Image.network(
+        poster,
+        fit: fit,
+        filterQuality: FilterQuality.low,
+        gaplessPlayback: true,
+        errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+      );
+    }
+    return const SizedBox.shrink();
+  }
+
   void _togglePlayPause() {
     final c = _controller;
     if (c == null || !c.value.isInitialized) return;
@@ -292,7 +302,18 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
               : null,
           child: Stack(
             children: [
-              Center(
+              Stack(
+                fit: StackFit.expand,
+                children: [
+                  // 横屏/方形视频：模糊封面垫底，黑边不突兀
+                  if (inited && c!.value.aspectRatio >= 0.85)
+                    Positioned.fill(
+                      child: ImageFiltered(
+                        imageFilter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+                        child: _coverWidget(BoxFit.cover),
+                      ),
+                    ),
+                  Center(
                 child: inited
                     ? AspectRatio(
                         aspectRatio: c!.value.aspectRatio <= 0
@@ -356,13 +377,11 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
                       )
                     // 还没初始化完就先铺封面，点开立刻有画面，不要先黑屏转圈
                     : AspectRatio(
-                        aspectRatio: widget.video.ratio == '16:9'
-                            ? 16 / 9
-                            : widget.video.ratio == '1:1'
-                                ? 1
-                                : 9 / 16,
+                        aspectRatio: widget.video.aspectRatio,
                         child: AppImage(path: widget.video.coverAsset, fit: BoxFit.contain),
                       ),
+                  ),
+                ],
               ),
 
               // 首帧封面：等解码的这两三秒先给一张图，不再是纯黑屏

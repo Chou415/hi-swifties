@@ -171,8 +171,15 @@ class VideoItem {
   /// 是否为本机用户投稿（内置条目 id 以 vid- 开头，投稿以 vid-user- 开头）
   bool get isUserPosted => id.startsWith('vid-user-');
 
-  /// 画幅宽高比
+  /// 画幅宽高比：兼容 '9:16' / '16:9' / '1:1' 与任意 'W:H'（如 '1080:1920'）
   double get aspectRatio {
+    final m = RegExp(r'^\s*(\d+(?:\.\d+)?)\s*[:x×]\s*(\d+(?:\.\d+)?)\s*$')
+        .firstMatch(ratio);
+    if (m != null) {
+      final w = double.tryParse(m.group(1)!) ?? 0;
+      final h = double.tryParse(m.group(2)!) ?? 0;
+      if (w > 0 && h > 0) return w / h;
+    }
     switch (ratio) {
       case '16:9':
         return 16 / 9;
@@ -184,6 +191,9 @@ class VideoItem {
   }
 
   bool get isPortrait => aspectRatio < 1;
+
+  /// 横屏或方形：沉浸流里用「模糊背景 + 完整画面」，竖屏才铺满裁剪
+  bool get isWideFrame => aspectRatio >= 0.85;
 
   /// 播放量展示：1.2万 / 3.4亿
   String get playsText {

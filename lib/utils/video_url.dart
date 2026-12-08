@@ -34,3 +34,23 @@ class VideoUrl {
     return s.startsWith('http://') || s.startsWith('https://');
   }
 }
+
+/// 服务端为投稿视频生成的首帧封面：`/v/<id>.mp4` → `/v/<id>.jpg`。
+/// 非本站直链（外链 / 本地路径）返回 null。
+String? videoPosterUrlOf(String url) {
+  final u = Uri.tryParse(url.trim());
+  if (u == null || !u.path.contains('/v/')) return null;
+  final m = RegExp(r'\.(mp4|mov|webm)$', caseSensitive: false).firstMatch(u.path);
+  if (m == null) return null;
+  final p = u.path.replaceRange(m.start, m.end, '.jpg');
+  return u.replace(path: p, query: '').toString();
+}
+
+/// 视频卡片/封面统一取图：优先投稿时选的封面，其次服务端首帧截帧。
+String effectiveVideoCover({
+  required String coverAsset,
+  required String url,
+}) {
+  if (coverAsset.trim().isNotEmpty) return coverAsset.trim();
+  return videoPosterUrlOf(url) ?? '';
+}

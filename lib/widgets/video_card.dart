@@ -3,7 +3,8 @@ import 'package:flutter/material.dart';
 import '../models/video_item.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
-import 'app_image.dart';
+import '../utils/video_url.dart';
+import 'adaptive_photo.dart';
 
 /// 社区信息流里的视频卡片。
 ///
@@ -35,14 +36,22 @@ class VideoCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // 封面
-            AspectRatio(
-              aspectRatio: 4 / 3,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  AppImage(path: video.coverAsset, fit: BoxFit.cover),
-                  const DecoratedBox(
+            // 封面：按封面真实比例显示，横屏视频不再被裁成竖条；
+            // 没传封面时用服务端首帧截帧兜底
+            Stack(
+              children: [
+                AdaptivePhoto(
+                  path: effectiveVideoCover(
+                    coverAsset: video.coverAsset,
+                    url: video.url,
+                  ),
+                  fit: BoxFit.cover,
+                  maxHeight: 460,
+                  initialAspectRatio:
+                      video.aspectRatio.clamp(0.75, 16 / 9).toDouble(),
+                ),
+                const Positioned.fill(
+                  child: DecoratedBox(
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
                         begin: Alignment.topCenter,
@@ -52,75 +61,75 @@ class VideoCard extends StatelessWidget {
                       ),
                     ),
                   ),
-                  // 中央播放
-                  Center(
-                    child: Container(
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.32),
-                        shape: BoxShape.circle,
-                        border: Border.all(color: Colors.white54),
-                      ),
-                      child: const Icon(Icons.play_arrow_rounded,
-                          color: Colors.white, size: 26),
+                ),
+                // 中央播放
+                Center(
+                  child: Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.32),
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.white54),
+                    ),
+                    child: Icon(Icons.play_arrow_rounded,
+                        color: Colors.white, size: 26),
+                  ),
+                ),
+                // 话题
+                Positioned(
+                  left: 10,
+                  top: 10,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: AppColors.primary.withValues(alpha: 0.92),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Text(
+                      video.topicTag,
+                      style: const TextStyle(
+                          color: Colors.white, fontSize: 11),
                     ),
                   ),
-                  // 话题
-                  Positioned(
-                    left: 10,
-                    top: 10,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: AppColors.primary.withValues(alpha: 0.92),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(
-                        video.topicTag,
+                ),
+                // 时长
+                Positioned(
+                  right: 10,
+                  top: 10,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: Colors.black45,
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: Text(
+                      video.duration,
+                      style: const TextStyle(
+                          color: Colors.white, fontSize: 10.5),
+                    ),
+                  ),
+                ),
+                // 播放量
+                Positioned(
+                  left: 10,
+                  bottom: 10,
+                  child: Row(
+                    children: [
+                      const Icon(Icons.play_circle_outline,
+                          color: Colors.white70, size: 14),
+                      const SizedBox(width: 4),
+                      Text(
+                        '${video.playsText} 次播放',
                         style: const TextStyle(
-                            color: Colors.white, fontSize: 11),
+                            color: Colors.white70, fontSize: 11),
                       ),
-                    ),
+                    ],
                   ),
-                  // 时长
-                  Positioned(
-                    right: 10,
-                    top: 10,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: Colors.black45,
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      child: Text(
-                        video.duration,
-                        style: const TextStyle(
-                            color: Colors.white, fontSize: 10.5),
-                      ),
-                    ),
-                  ),
-                  // 播放量
-                  Positioned(
-                    left: 10,
-                    bottom: 10,
-                    child: Row(
-                      children: [
-                        const Icon(Icons.play_circle_outline,
-                            color: Colors.white70, size: 14),
-                        const SizedBox(width: 4),
-                        Text(
-                          '${video.playsText} 次播放',
-                          style: const TextStyle(
-                              color: Colors.white70, fontSize: 11),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),

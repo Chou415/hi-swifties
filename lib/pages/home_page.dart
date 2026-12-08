@@ -9,6 +9,8 @@ import '../models/story.dart';
 import '../models/video_item.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
+import '../utils/video_url.dart';
+import '../widgets/adaptive_photo.dart';
 import '../widgets/app_image.dart';
 import '../widgets/ui_kit.dart';
 import 'album_detail_page.dart';
@@ -528,7 +530,12 @@ class _PhotoGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (images.length == 1) {
-      return AspectRatio(aspectRatio: 4 / 3, child: _pic(images.first));
+      return AdaptivePhoto(
+        path: images.first,
+        radius: 14,
+        fit: BoxFit.cover,
+        maxHeight: 460,
+      );
     }
     if (images.length == 2) {
       return SizedBox(
@@ -630,13 +637,20 @@ class _FeedVideoCard extends StatelessWidget {
             onTap: onTap,
             child: ClipRRect(
               borderRadius: BorderRadius.circular(14),
-              child: SizedBox(
-                height: 208,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    AppImage(path: video.coverAsset),
-                    const DecoratedBox(
+              child: Stack(
+                children: [
+                  AdaptivePhoto(
+                    path: effectiveVideoCover(
+                      coverAsset: video.coverAsset,
+                      url: video.url,
+                    ),
+                    fit: BoxFit.cover,
+                    maxHeight: 320,
+                    initialAspectRatio:
+                        video.aspectRatio.clamp(0.75, 16 / 9).toDouble(),
+                  ),
+                  const Positioned.fill(
+                    child: DecoratedBox(
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
                           begin: Alignment.topCenter,
@@ -646,27 +660,27 @@ class _FeedVideoCard extends StatelessWidget {
                         ),
                       ),
                     ),
-                    const Center(
-                      child: _PlayBadge(),
-                    ),
-                    Positioned(
-                      left: 12,
-                      right: 12,
-                      bottom: 10,
-                      child: Text(
-                        video.title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w600,
-                          height: 1.35,
-                        ),
+                  ),
+                  const Center(
+                    child: _PlayBadge(),
+                  ),
+                  Positioned(
+                    left: 12,
+                    right: 12,
+                    bottom: 10,
+                    child: Text(
+                      video.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                        height: 1.35,
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           ),

@@ -17,6 +17,7 @@ import '../services/ip_location.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/theme_controller.dart';
+import '../utils/video_url.dart';
 import '../widgets/app_image.dart';
 import '../widgets/ui_kit.dart';
 import '../widgets/update_sheet.dart';
@@ -472,7 +473,10 @@ class _ProfilePageState extends State<ProfilePage> {
                         }
                         final v = m as VideoItem;
                         return _WorkTile(
-                          image: v.coverAsset.isEmpty ? null : v.coverAsset,
+                          image: effectiveVideoCover(
+                            coverAsset: v.coverAsset,
+                            url: v.url,
+                          ),
                           label: v.type.label,
                           badge: '${v.plays}',
                           isVideo: true,
