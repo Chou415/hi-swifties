@@ -23,7 +23,6 @@ import '../widgets/update_sheet.dart';
 import 'auth_page.dart';
 import 'badges_page.dart';
 import 'daigou_shop_page.dart';
-import 'splash_demo_page.dart';
 import 'change_password_page.dart';
 import 'compose_post_page.dart';
 import 'edit_profile_page.dart';
@@ -532,17 +531,6 @@ class _ProfilePageState extends State<ProfilePage> {
                   title: 'TaylorX 代购小店',
                   trailing: '正版拼团 · 直邮',
                   onTap: () => _open(const DaigouShopPage()),
-                ),
-              ],
-            ),
-            _EntryGroup(
-              title: '主题活动',
-              children: [
-                _Entry(
-                  icon: Icons.cake_outlined,
-                  title: '生日开屏动画',
-                  trailing: '7.2s · 12·13 限定',
-                  onTap: () => _open(const SplashDemoPage()),
                 ),
               ],
             ),
