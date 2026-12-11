@@ -261,7 +261,7 @@ async function normalizeImageBytes(bytes) {
 }
 
 // 缩略图宽度分档：客户端传什么都夹到这几档，避免缓存被 ?w=481 这类值打散
-const THUMB_WIDTHS = [240, 360, 480, 720, 960];
+const THUMB_WIDTHS = [240, 360, 480, 720, 960, 1440];
 function thumbBucket(raw) {
   const n = Number(raw);
   if (!Number.isFinite(n) || n <= 0) return 0;
@@ -315,7 +315,7 @@ async function getOrMakeThumb(storage, name, width) {
     await new Promise((resolve, reject) => {
       execFile(
         "ffmpeg",
-        ["-y", "-i", tmpIn, "-vf", `scale='min(${width},iw)':-2`, "-q:v", "4", "-f", "mjpeg", out],
+        ["-y", "-i", tmpIn, "-vf", `scale='min(${width},iw)':-2`, "-q:v", "5", "-f", "mjpeg", out],
         { timeout: 30000 },
         (err) => (err ? reject(err) : resolve()),
       );
@@ -327,6 +327,17 @@ async function getOrMakeThumb(storage, name, width) {
   } finally {
     await fsp.rm(tmpIn, { force: true });
   }
+}
+
+// 上传完就先把常用的几档小图生成好（后台跑，不占上传响应）。
+// 不然第一屏十几个用户同时刷到同一张新图，每个请求都要现场调一次 ffmpeg。
+const PRIME_WIDTHS = [240, 360, 720];
+function primeThumbs(storage, name) {
+  const ext = (String(name).split(".").pop() || "").toLowerCase();
+  if (!["jpg", "jpeg", "png", "webp"].includes(ext)) return;
+  Promise.all(
+    PRIME_WIDTHS.map((w) => getOrMakeThumb(storage, name, w).catch(() => null)),
+  ).catch(() => {});
 }
 
 const ipLocateCache = new Map(); // ip -> { at, data }
@@ -1856,6 +1867,7 @@ async function route(req) {
     const b64 = bytesToBase64(bytes);
     if (bytes.length <= IMG_INLINE_MAX) {
       await storage.set(`uploads/${fileName}`, b64);
+      primeThumbs(storage, fileName);
       return json(200, { url: "/uploads/" + fileName, mime, size: bytes.length, normalized: norm.changed, channel: "multipart" });
     }
     const parts = Math.ceil(bytes.length / IMG_INLINE_MAX);
@@ -1865,6 +1877,7 @@ async function route(req) {
       await storage.set(`uploads/${fileName}/part-${i}`, bytesToBase64(slice));
     }
     await storage.set(`uploads/${fileName}/meta`, JSON.stringify({ size: bytes.length, parts, mime, ext }));
+    primeThumbs(storage, fileName);
     return json(200, { url: "/uploads/" + fileName, mime, size: bytes.length, normalized: norm.changed, channel: "multipart-chunked" });
   }
 
@@ -1924,7 +1937,8 @@ async function route(req) {
     const headers = {
       ...CORS,
       "Content-Type": MIME[ext] || "application/octet-stream",
-      "Cache-Control": "public, max-age=86400",
+      // 上传文件名是 uuid，内容永不覆写，可以放心锁一年，客户端不必每次回源校验
+      "Cache-Control": "public, max-age=31536000, immutable",
       "Accept-Ranges": "bytes",
     };
 

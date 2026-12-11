@@ -31,6 +31,15 @@ class AppImage extends StatelessWidget {
     );
   }
 
+  /// 加载中的底色：比 primaryContainer 更淡，别让整个信息流一片粉。
+  Color _loadingColor(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Color.alphaBlend(
+      scheme.primaryContainer.withValues(alpha: 0.18),
+      scheme.surface,
+    );
+  }
+
   /// 按控件显示尺寸解码，别让 1080×1920 的原图在 40px 的头像位上占内存。
   int? _cacheWidth(BuildContext context) {
     final w = width;
@@ -47,12 +56,25 @@ class AppImage extends StatelessWidget {
 
   /// 列表/卡片里显示尺寸很小，却要下整张 3MB 原图，是首屏慢的主因。
   /// 这里让服务端按需缩小（?w=），只对本站上传的图生效，外链原样返回。
+  /// 宽高不确定的铺满场景（宽传 infinity）也按屏幕宽度取档，
+  /// 否则大图页会退回原图，一张 700KB，4G 上要转好几秒。
   static String _thumbUrl(String url, int? px) {
-    if (px == null || !url.contains('/uploads/') || url.contains('w=')) return url;
-    const buckets = [240, 360, 480, 720, 960];
-    final w = buckets.firstWhere((b) => b >= px, orElse: () => 960);
+    if (!url.contains('/uploads/') || url.contains('w=')) return url;
+    final want = px ?? 1440;
+    const buckets = [240, 360, 480, 720, 960, 1440];
+    final w = buckets.firstWhere((b) => b >= want, orElse: () => 1440);
     final sep = url.contains('?') ? '&' : '?';
     return '$url${sep}w=$w';
+  }
+
+  /// 大图/铺满场景：按屏幕像素给一个上限，避免把原图整张拉下来。
+  int? _screenPx(BuildContext context) {
+    final size = MediaQuery.maybeOf(context)?.size;
+    if (size == null) return null;
+    final dpr = MediaQuery.maybeOf(context)?.devicePixelRatio ?? 2.0;
+    final raw = size.width * dpr;
+    if (!raw.isFinite || raw <= 0) return null;
+    return raw.round();
   }
 
   Widget _build(BuildContext context) {
@@ -62,13 +84,26 @@ class AppImage extends StatelessWidget {
     final cw = p.startsWith('blob:') ? null : _cacheWidth(context);
 
     if (p.startsWith('http')) {
-      final thumb = _thumbUrl(p, cw);
+      final thumb = _thumbUrl(p, cw ?? _screenPx(context));
       return Image.network(
         thumb,
         width: width,
         height: height,
         fit: fit,
         cacheWidth: cw,
+        gaplessPlayback: true,
+        // 先给底色、解码完再淡入，避免"白块突然跳成图片"的廉价感
+        frameBuilder: (ctx, child, frame, wasSyncLoaded) {
+          if (wasSyncLoaded || frame != null) {
+            return AnimatedOpacity(
+              opacity: 1,
+              duration: const Duration(milliseconds: 180),
+              curve: Curves.easeOut,
+              child: child,
+            );
+          }
+          return Container(width: width, height: height, color: _loadingColor(context));
+        },
         // 服务端缩略图失败时退回原图，别直接显示占位图（用户会以为图挂了）
         errorBuilder: (_, __, ___) {
           if (thumb != p) {

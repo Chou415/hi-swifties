@@ -43,6 +43,12 @@ const bool kPreviewHome = bool.fromEnvironment('PREVIEW_HOME');
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
 
+  // 图片缓存调大：信息流一屏就有十几张图，默认 100MB/1000 张容易被反复淘汰，
+  // 来回滑动时同一张图会重复下载、重新解码，表现就是"图片一直在转圈"。
+  PaintingBinding.instance.imageCache
+    ..maximumSize = 300
+    ..maximumSizeBytes = 200 << 20;
+
   // 单个 Widget build 出错时，用可见的错误页替代默认灰块
   ErrorWidget.builder = (FlutterErrorDetails details) {
     return StartupErrorScreen(
