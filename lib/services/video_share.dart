@@ -8,7 +8,7 @@ import '../models/video_item.dart';
 /// 不做第三方 SDK 分享，原因是 App 没接系统分享通道；
 /// 复制出去粘到微信 / 小红书 / 飞书都能直接用。
 Future<void> shareVideo(BuildContext context, VideoItem video) async {
-  const site = 'https://hi-swifties.43-134-216-151.sslip.io';
+  const site = 'https://hiswifties.cn';
   final link = video.url.trim();
   final text = '【Hi, Swifties】${video.title}\n'
       '${video.authorName.isEmpty ? 'Swifties' : video.authorName} · ${video.type.label}\n'

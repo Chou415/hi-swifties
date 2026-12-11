@@ -7,7 +7,7 @@ class QrPayload {
 
   /// 线上站点根地址（与 ApiConfig.productionBase 保持一致）
   static const String webBase =
-      'https://hi-swifties.43-134-216-151.sslip.io';
+      'https://hiswifties.cn';
 
   /// 生成「我的二维码」内容：公网链接 + Swiftie 号
   static String build(String sid) => '$webBase/u/?sid=$sid';

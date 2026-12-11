@@ -16,7 +16,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 class ApiConfig {
   /// 正式后端地址：编译期兜底用。
   static const String productionBase =
-      'https://hi-swifties.43-134-216-151.sslip.io';
+      'https://api.hiswifties.cn';
 
   /// 编译期注入的地址（APK 用）
   static const String _envBase = String.fromEnvironment(

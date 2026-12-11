@@ -67,7 +67,7 @@ jobs:
         # 不再读仓库变量 API_BASE_URL（历史残留过旧 antideploy 地址，会覆盖默认值导致连错后端）。
         run: >-
           flutter build apk --release
-          --dart-define=API_BASE_URL=https://hi-swifties.43-134-216-151.sslip.io
+          --dart-define=API_BASE_URL=https://api.hiswifties.cn
 
       # 站长版：内置可重复使用的主理人码，注册不消耗 61 个内测名额
       - name: Keep public APK
@@ -76,7 +76,7 @@ jobs:
       - name: Build APK (owner)
         run: >-
           flutter build apk --release
-          --dart-define=API_BASE_URL=https://hi-swifties.43-134-216-151.sslip.io
+          --dart-define=API_BASE_URL=https://api.hiswifties.cn
           --dart-define=OWNER_CODE=A-OWNER-01
 
       - name: Collect APK

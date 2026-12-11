@@ -11,7 +11,7 @@ class LoverHousePage extends StatefulWidget {
   const LoverHousePage({super.key});
 
   static const String url =
-      'https://hi-swifties.43-134-216-151.sslip.io/lover/';
+      'https://hiswifties.cn/lover/';
 
   @override
   State<LoverHousePage> createState() => _LoverHousePageState();
