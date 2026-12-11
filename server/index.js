@@ -13,6 +13,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const paymentRoutes = require('./payment/routes');
 
 const ROOT = path.join(__dirname, '..');
 const WEB_ROOT = path.join(ROOT, 'build', 'web');
@@ -34,6 +35,10 @@ const EMPTY = {
   likes: {},
   bookmarks: {},
   invites: [],
+  paymentOrders: [],
+  paymentNotifyEvents: [],
+  paymentRefunds: [],
+  paymentGrants: [],
 };
 let db = JSON.parse(JSON.stringify(EMPTY));
 if (fs.existsSync(DB_FILE)) {
@@ -181,6 +186,17 @@ const server = http.createServer(async (req, res) => {
   }
 
   try {
+    // ——— 支付宝支付（APP 收款）———
+    // 通知地址必须按表单解析，不能走 JSON body，因此放在最前面处理
+    const handled = await paymentRoutes.handle(
+      { db, saveDb, currentUser },
+      req,
+      res,
+      route,
+      url,
+    );
+    if (handled) return;
+
     // ——— 账号 ———
     if (route === '/auth/register' && req.method === 'POST') {
       const body = await readBody(req);
@@ -594,4 +610,10 @@ const server = http.createServer(async (req, res) => {
 server.listen(PORT, () => {
   console.log(`Hi, Swifties server → http://127.0.0.1:${PORT}`);
   console.log(`数据库：${DB_FILE}`);
+  // 未决订单补偿：启动先扫一次，之后每分钟一次主动查单
+  const sweep = () => paymentRoutes.sweepPending(db, saveDb).catch((error) => {
+    console.error('[pay] 未决订单扫描失败：', error.message);
+  });
+  sweep();
+  setInterval(sweep, 60 * 1000);
 });

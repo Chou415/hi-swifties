@@ -84,6 +84,7 @@ class MainActivity : FlutterActivity() {
                     "saveImage" -> handleSaveImage(call, result)
                     "saveLocalImage" -> handleSaveLocalImage(call, result)
                     "saveToGallery" -> handleSaveToGallery(call, result)
+                    "shareImage" -> handleShareImage(call, result)
                     "updateDir" -> {
                         val dir = File(filesDir, "updates")
                         if (!dir.exists()) dir.mkdirs()
@@ -139,6 +140,30 @@ class MainActivity : FlutterActivity() {
                         } catch (e: Exception) {
                             result.error("INSTALL_FAIL", e.message ?: "启动安装器失败", null)
                         }
+                    }
+
+                    "alipayPay" -> {
+                        val orderStr = call.argument<String>("orderStr")
+                        if (orderStr.isNullOrBlank()) {
+                            result.error("BAD_ARGS", "orderStr 为空", null)
+                            return@setMethodCallHandler
+                        }
+                        // 官方支付宝 SDK：PayTask 必须在子线程调用；
+                        // 这里只负责成功唤起收银台，支付是否成功以服务端查单/异步通知为准。
+                        val activity = this
+                        Thread {
+                            try {
+                                val payTask = com.alipay.sdk.app.PayTask(activity)
+                                val payResult = payTask.payV2(orderStr, true)
+                                android.util.Log.i(
+                                    "AlipayPay",
+                                    "resultStatus=${payResult["resultStatus"]} memo=${payResult["memo"]}"
+                                )
+                            } catch (e: Exception) {
+                                android.util.Log.e("AlipayPay", "payV2 failed", e)
+                            }
+                        }.start()
+                        result.success(true)
                     }
 
                     else -> result.notImplemented()
@@ -215,6 +240,55 @@ class MainActivity : FlutterActivity() {
             result.success(saved)
         } catch (e: Exception) {
             result.error("GALLERY_FAIL", e.message ?: "保存失败", null)
+        }
+    }
+
+    /// 调起系统分享面板分享一张图片（本地路径或 base64 PNG），经 FileProvider 授读权限。
+    private fun handleShareImage(call: MethodCall, result: MethodChannel.Result) {
+        try {
+            val bytes: ByteArray
+            val fileName: String
+            val pathArg = call.argument<String>("path")
+            if (!pathArg.isNullOrBlank()) {
+                val file = File(pathArg)
+                if (!file.exists()) {
+                    result.error("NO_FILE", "图片不存在", null)
+                    return
+                }
+                bytes = file.readBytes()
+                fileName = file.name
+            } else {
+                val b64 = call.argument<String>("base64")
+                if (b64.isNullOrBlank()) {
+                    result.error("BAD_ARGS", "无图片数据", null)
+                    return
+                }
+                bytes = Base64.decode(b64, Base64.DEFAULT)
+                fileName = "share_" + System.currentTimeMillis() + ".png"
+            }
+            val dir = File(filesDir, "cards")
+            if (!dir.exists()) dir.mkdirs()
+            val target = File(
+                dir,
+                if (fileName.lowercase().endsWith(".png")) fileName
+                else "share_${System.currentTimeMillis()}.png"
+            )
+            FileOutputStream(target).use { it.write(bytes) }
+            val uri = FileProvider.getUriForFile(
+                this,
+                "$packageName.fileprovider",
+                target
+            )
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "image/png"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(Intent.createChooser(intent, "分享二维码"))
+            result.success(true)
+        } catch (e: Exception) {
+            result.error("SHARE_FAIL", e.message ?: "分享失败", null)
         }
     }
 

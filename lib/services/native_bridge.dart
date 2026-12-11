@@ -196,6 +196,23 @@ class NativeBridge {
     }
   }
 
+  /// 调起系统分享面板分享一张图片（传本地 [path]，或传 base64 PNG）。
+  /// 成功拉起系统分享返回 true；不支持 / 失败返回 false，调用方可退回「保存到相册」。
+  static Future<bool> shareImage({String? path, String? base64}) async {
+    if (kIsWeb) return false;
+    try {
+      final ok = await _channel.invokeMethod<bool>(
+        'shareImage',
+        {'path': path, 'base64': base64},
+      );
+      return ok ?? false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
   /// 应用内更新：拿安装包下载目录（Android 的 filesDir/updates）。
   static Future<String?> updateDir() async {
     if (kIsWeb) return null;

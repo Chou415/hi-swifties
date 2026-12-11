@@ -1,0 +1,97 @@
+{
+  "version": 1,
+  "created": "2026-12-08T21:44:52",
+  "query": "豆包你作为专业的ui设计师你觉得怎么优化ui，先不动工程",
+  "contract": {
+    "query": "豆包你作为专业的ui设计师你觉得怎么优化ui，先不动工程",
+    "artifactClass": "mobile",
+    "surface": "mobile-app",
+    "provenance": "explicit",
+    "operation": "revise",
+    "handoff": [
+      "html",
+      "doc"
+    ],
+    "count": {
+      "unit": "屏",
+      "n": null,
+      "mode": "target",
+      "source": "载体默认"
+    },
+    "canvas": {
+      "w": 390,
+      "h": 844,
+      "source": "载体默认"
+    },
+    "ledger": [],
+    "attachments": [],
+    "skeleton": "app",
+    "title": "师你觉得怎么优化ui · 设计方案",
+    "workdir": "/home/user/Doubao/chats/38457177712692994/hi-swifties/ui-design-runs/豆包你作为专业的ui设计-20261208-214452-ce60",
+    "deliverables": {
+      "doc": {
+        "proposal": "doc/proposal.xml",
+        "canvases": [
+          "doc/canvas-a.html",
+          "doc/canvas-b.html"
+        ],
+        "cover": "doc/cover.html",
+        "coverImage": "shots/cover.jpg",
+        "required": true,
+        "note": "设计思路、设计想法、设计语言、为什么这么设计；窄栏排版画布，像一份印出来的专题"
+      },
+      "product": {
+        "path": "app/index.html",
+        "profile": "app-screen",
+        "required": true,
+        "shape": "产品界面",
+        "h5Shape": "产品界面",
+        "note": "**真实产品界面原型**：首屏就是用户日常会看到的那一屏，不是关于它的说明"
+      }
+    },
+    "assetPlan": [
+      {
+        "role": "hero-bg",
+        "how": "image_gen",
+        "slot": "full-bleed",
+        "why": "首屏满版氛围，文字压在上面"
+      },
+      {
+        "role": "icon-set",
+        "how": "svg",
+        "slot": "inline",
+        "why": "图标必须用 SVG——生图出不了透明底"
+      },
+      {
+        "role": "texture",
+        "how": "css",
+        "slot": "layer",
+        "why": "底纹用 CSS 画，不占素材预算"
+      },
+      {
+        "role": "material-detail",
+        "how": "image_gen",
+        "slot": "full-bleed",
+        "why": "材质微距通栏"
+      },
+      {
+        "role": "scene-01",
+        "how": "image_gen",
+        "slot": "full-bleed",
+        "why": "使用场景，主体在画面里"
+      }
+    ],
+    "minVisualAssets": 5,
+    "frozen": "2026-12-08T21:44:52",
+    "hash": "5355f283d2662238"
+  },
+  "style": null,
+  "receipts": {
+    "shot": [],
+    "observe": [],
+    "check": [],
+    "publish": [],
+    "read": []
+  },
+  "delivery": null
+}

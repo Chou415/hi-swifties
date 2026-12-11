@@ -3,4 +3,6 @@
     <!-- 应用内更新下载的安装包放在 filesDir/updates -->
     <files-path name="updates" path="updates/" />
     <cache-path name="cache_updates" path="updates/" />
+    <!-- 分享二维码等图片时，从 filesDir/cards 通过 FileProvider 交给系统分享 -->
+    <files-path name="cards" path="cards/" />
 </paths>

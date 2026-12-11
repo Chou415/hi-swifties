@@ -28,13 +28,18 @@ import 'change_password_page.dart';
 import 'compose_post_page.dart';
 import 'edit_profile_page.dart';
 import 'faq_page.dart';
+import '../config/pay_feature.dart';
+import 'membership_page.dart';
+import 'find_user_page.dart';
 import 'favorites_page.dart';
 import 'guess_song_page.dart';
 import 'manage_manuscripts_page.dart';
+import 'my_qr_page.dart';
 import 'points_page.dart';
 import 'post_detail_page.dart';
 import 'release_admin_page.dart';
 import 'records_page.dart';
+import 'scan_qr_page.dart';
 import 'search_page.dart';
 import 'station_admin_page.dart';
 import 'stats_page.dart';
@@ -125,13 +130,10 @@ class _ProfilePageState extends State<ProfilePage> {
   @override
   Widget build(BuildContext context) {
     final provider = ListenableProvider.of(context);
-    final store = provider.store as FavoriteStore;
-    final records = provider.records as LocalRecordStore;
     final auth = provider.auth;
     final user = provider.user;
     final account = auth.currentAccount;
     final remote = auth.remoteUser;
-    final favorites = store.favorites;
 
     final nickname = user.nickname.isNotEmpty
         ? user.nickname
@@ -197,7 +199,7 @@ class _ProfilePageState extends State<ProfilePage> {
                   Row(
                     children: [
                       GestureDetector(
-                        onTap: () => _moreSheet(context),
+                        onTap: _openDrawer,
                         behavior: HitTestBehavior.opaque,
                         child: const Padding(
                           padding: EdgeInsets.all(4),
@@ -246,6 +248,21 @@ class _ProfilePageState extends State<ProfilePage> {
                         child: const Padding(
                           padding: EdgeInsets.all(4),
                           child: Icon(Icons.workspace_premium_outlined,
+                              color: Colors.white, size: 22),
+                        ),
+                      ),
+                      const SizedBox(width: 2),
+                      GestureDetector(
+                        onTap: () => _open(MyQrPage(
+                          sid: _mySid,
+                          nickname: nickname,
+                          avatar: avatarPath,
+                          creator: remote?.creator == true,
+                        )),
+                        behavior: HitTestBehavior.opaque,
+                        child: const Padding(
+                          padding: EdgeInsets.all(4),
+                          child: Icon(Icons.qr_code_2,
                               color: Colors.white, size: 22),
                         ),
                       ),
@@ -302,12 +319,46 @@ class _ProfilePageState extends State<ProfilePage> {
                               ],
                             ),
                             const SizedBox(height: 5),
-                            Text(
-                              'Swiftie 号 ${_mySid.isEmpty ? "登录后生成" : _mySid}',
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                color: Colors.white.withValues(alpha: 0.9),
-                              ),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                GestureDetector(
+                                  onTap: _mySid.isEmpty ? null : _copySid,
+                                  behavior: HitTestBehavior.opaque,
+                                  child: Text(
+                                    'Swiftie 号 ${_mySid.isEmpty ? "登录后生成" : _mySid}',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      color: Colors.white.withValues(alpha: 0.9),
+                                    ),
+                                  ),
+                                ),
+                                if (_mySid.isNotEmpty) ...[
+                                  const SizedBox(width: 5),
+                                  GestureDetector(
+                                    onTap: _copySid,
+                                    behavior: HitTestBehavior.opaque,
+                                    child: Icon(Icons.copy_rounded,
+                                        size: 12.5,
+                                        color: Colors.white
+                                            .withValues(alpha: 0.85)),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  GestureDetector(
+                                    onTap: () => _open(MyQrPage(
+                                      sid: _mySid,
+                                      nickname: nickname,
+                                      avatar: avatarPath,
+                                      creator: remote?.creator == true,
+                                    )),
+                                    behavior: HitTestBehavior.opaque,
+                                    child: Icon(Icons.qr_code_2,
+                                        size: 15,
+                                        color: Colors.white
+                                            .withValues(alpha: 0.95)),
+                                  ),
+                                ],
+                              ],
                             ),
                             const SizedBox(height: 2),
                             Text(
@@ -377,8 +428,8 @@ class _ProfilePageState extends State<ProfilePage> {
                     _ToolCard(
                       icon: Icons.widgets_outlined,
                       title: '小工具',
-                      sub: '积分 · 更多玩法',
-                      onTap: () => _moreSheet(context),
+                      sub: '全部功能',
+                      onTap: _openDrawer,
                     ),
                   ],
                 ),
@@ -491,129 +542,6 @@ class _ProfilePageState extends State<ProfilePage> {
                   const SizedBox(height: 8),
                 ],
               ),
-            ),
-            // 功能入口 · 按用途分组，别一屏堆一长条
-            _EntryGroup(
-              title: '创作',
-              children: [
-                _Entry(
-                  icon: Icons.folder_outlined,
-                  title: '稿件管理',
-                  trailing: '草稿 · 已发布',
-                  onTap: () => _open(const ManageManuscriptsPage()),
-                ),
-                _Entry(
-                  icon: Icons.bar_chart,
-                  title: '流量数据',
-                  trailing: '${user.totalViews} 次浏览',
-                  onTap: () => _open(const StatsPage()),
-                ),
-              ],
-            ),
-            _EntryGroup(
-              title: '我的内容',
-              children: [
-                _Entry(
-                  icon: Icons.bookmark_outline,
-                  title: '我的收藏',
-                  trailing: '${favorites.length}',
-                  onTap: () => _open(const FavoritesPage()),
-                ),
-                _Entry(
-                  icon: Icons.history,
-                  title: '浏览历史',
-                  trailing: '${records.historyRecords.length}',
-                  onTap: () => _open(const HistoryPage()),
-                ),
-              ],
-            ),
-            _EntryGroup(
-              title: '官方代购',
-              children: [
-                _Entry(
-                  icon: Icons.storefront_outlined,
-                  title: 'TaylorX 代购小店',
-                  trailing: '正版拼团 · 直邮',
-                  onTap: () => _open(const DaigouShopPage()),
-                ),
-              ],
-            ),
-            _EntryGroup(
-              title: '成长',
-              children: [
-                _Entry(
-                  icon: Icons.bolt_outlined,
-                  title: '积分中心',
-                  trailing: '${user.points} 分 · Lv.${user.level}',
-                  onTap: () => _open(const PointsPage()),
-                ),
-                _Entry(
-                  icon: Icons.emoji_events_outlined,
-                  title: '成就徽章墙',
-                  onTap: () => _open(const BadgesPage()),
-                ),
-                _Entry(
-                  icon: Icons.music_note_outlined,
-                  title: '听前奏猜歌',
-                  trailing: '10 首 · 敢来吗',
-                  onTap: () => _open(const GuessSongPage()),
-                ),
-              ],
-            ),
-            _EntryGroup(
-              title: '设置与帮助',
-              children: [
-                _Entry(
-                  icon: Icons.dark_mode_outlined,
-                  title: '深色模式',
-                  trailing: ThemeController.instance.label,
-                  onTap: _pickThemeMode,
-                ),
-                if (account?.email == '5669483@qq.com')
-                  _Entry(
-                    icon: Icons.admin_panel_settings_outlined,
-                    title: '站长面板',
-                    trailing: '码池 / 补货 / 审核员',
-                    onTap: () => _open(const StationAdminPage()),
-                  ),
-                _Entry(
-                  icon: Icons.system_update_alt_rounded,
-                  title: '检查更新',
-                  trailing: 'v$kAppVersion',
-                  onTap: _checkUpdate,
-                  onLongPress: () => _open(const ReleaseAdminPage()),
-                ),
-                _Entry(
-                  icon: Icons.bug_report_outlined,
-                  title: '诊断日志',
-                  trailing: DiagLog.length == 0 ? '暂无记录' : '${DiagLog.length} 条',
-                  onTap: _showDiag,
-                ),
-                _Entry(
-                  icon: Icons.lock_outline_rounded,
-                  title: '修改密码',
-                  trailing: '安全设置',
-                  onTap: () => _open(const ChangePasswordPage()),
-                ),
-                _Entry(
-                  icon: Icons.help_outline_rounded,
-                  title: '常见问题',
-                  trailing: '图文不显示、帖子丢了看这里',
-                  onTap: () => _open(const FaqPage()),
-                ),
-                _Entry(
-                  icon: Icons.logout,
-                  title: '退出登录',
-                  danger: true,
-                  onTap: () async {
-                    await auth.logout();
-                    if (!context.mounted) return;
-                    Navigator.of(context).pushReplacement(
-                      MaterialPageRoute(builder: (_) => const AuthPage()),
-                    );
-                  },
-                ),
-              ],
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(28, 20, 28, 30),
@@ -911,54 +839,379 @@ class _ProfilePageState extends State<ProfilePage> {
         color: const Color(0x14000000),
       );
 
-  void _moreSheet(BuildContext context) {
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: AppColors.sheet(context),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+  /// 复制我的 Swiftie 号
+  Future<void> _copySid() async {
+    if (_mySid.isEmpty) return;
+    await Clipboard.setData(ClipboardData(text: _mySid));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Swiftie 号已复制'),
+        duration: Duration(seconds: 1),
       ),
-      builder: (_) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const SizedBox(height: 10),
-            Container(
-              width: 38,
-              height: 4,
-              decoration: BoxDecoration(
-                color: const Color(0xFFE6DADA),
-                borderRadius: BorderRadius.circular(2),
+    );
+  }
+
+  /// 小红书式左侧抽屉：所有功能入口收纳在这里，主页保持干净。
+  void _openDrawer() {
+    showGeneralDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: '关闭菜单',
+      barrierColor: Colors.black54,
+      transitionDuration: const Duration(milliseconds: 280),
+      pageBuilder: (dctx, animation, secondary) {
+        return Align(
+          alignment: Alignment.centerLeft,
+          child: _ProfileDrawer(state: this),
+        );
+      },
+      transitionBuilder: (dctx, animation, secondary, child) {
+        return SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(-1, 0),
+            end: Offset.zero,
+          ).animate(CurvedAnimation(
+            parent: animation,
+            curve: Curves.easeOutCubic,
+          )),
+          child: child,
+        );
+      },
+    );
+  }
+}
+
+/// 「我的」页左侧抽屉：好友 / 创作 / 我的内容 / 官方代购 / 成长 / 设置与帮助，
+/// 底部固定 扫一扫 · 帮助与客服 · 设置。功能与原主页六组入口一一对应，不丢项。
+class _ProfileDrawer extends StatefulWidget {
+  const _ProfileDrawer({required this.state});
+
+  final _ProfilePageState state;
+
+  @override
+  State<_ProfileDrawer> createState() => _ProfileDrawerState();
+}
+
+class _ProfileDrawerState extends State<_ProfileDrawer> {
+  final ScrollController _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  /// 关抽屉后再跳页，避免新页面压在抽屉路由下面
+  void _go(Widget page) {
+    Navigator.of(context).pop();
+    widget.state._open(page);
+  }
+
+  void _run(VoidCallback action) {
+    Navigator.of(context).pop();
+    action();
+  }
+
+  void _scrollToSettings() {
+    if (!_scroll.hasClients) return;
+    _scroll.animateTo(
+      _scroll.position.maxScrollExtent,
+      duration: const Duration(milliseconds: 360),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.state;
+    final provider = ListenableProvider.of(s.context);
+    final user = provider.user;
+    final account = provider.auth.currentAccount;
+    final remote = provider.auth.remoteUser;
+    final favorites = (provider.store as FavoriteStore).favorites;
+    final records = provider.records as LocalRecordStore;
+
+    final nickname = user.nickname.isNotEmpty
+        ? user.nickname
+        : (remote?.nickname ?? account?.nickname ?? '未登录');
+    final avatarPath = s._preferredAvatar(user.avatarPath, remote?.avatar);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final bg = isDark ? AppColors.darkBg : const Color(0xFFF6F0F1);
+
+    return SizedBox(
+      width: MediaQuery.of(context).size.width * 0.84,
+      height: MediaQuery.of(context).size.height,
+      child: Material(
+        color: bg,
+        child: SafeArea(
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 8, 8, 4),
+                child: Row(
+                  children: [
+                    const Text(
+                      'Hi, Swifties',
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.primary,
+                        letterSpacing: 0.5,
+                      ),
+                    ),
+                    const Spacer(),
+                    IconButton(
+                      tooltip: '关闭',
+                      icon: const Icon(Icons.close_rounded, size: 22),
+                      color: AppColors.textHint,
+                      onPressed: () => Navigator.of(context).pop(),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(height: 14),
-            _Entry(
-              icon: Icons.history,
-              title: '浏览历史',
-              onTap: () {
-                Navigator.pop(context);
-                _open(const HistoryPage());
-              },
-            ),
-            _Entry(
-              icon: Icons.headphones_outlined,
-              title: '听歌记录',
-              onTap: () {
-                Navigator.pop(context);
-                _open(const ListenRecordsPage());
-              },
-            ),
-            _Entry(
-              icon: Icons.card_giftcard_outlined,
-              title: '心愿单周边',
-              onTap: () {
-                Navigator.pop(context);
-                _open(const WishlistPage());
-              },
-            ),
-            const SizedBox(height: 10),
-          ],
+              Expanded(
+                child: SingleChildScrollView(
+                  controller: _scroll,
+                  padding: const EdgeInsets.only(top: 4, bottom: 18),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _EntryGroup(
+                        title: '好友',
+                        children: [
+                          _Entry(
+                            icon: Icons.qr_code_2,
+                            title: '我的二维码',
+                            trailing: '分享加好友',
+                            onTap: () => _go(MyQrPage(
+                              sid: s._mySid,
+                              nickname: nickname,
+                              avatar: avatarPath,
+                              creator: remote?.creator == true,
+                            )),
+                          ),
+                          _Entry(
+                            icon: Icons.qr_code_scanner,
+                            title: '扫一扫',
+                            trailing: '扫码加好友',
+                            onTap: () => _go(const ScanQrPage()),
+                          ),
+                          _Entry(
+                            icon: Icons.person_add_alt_1_rounded,
+                            title: '添加好友',
+                            trailing: 'Swiftie 号 / 昵称',
+                            onTap: () => _go(const FindUserPage()),
+                          ),
+                        ],
+                      ),
+                      _EntryGroup(
+                        title: '创作',
+                        children: [
+                          _Entry(
+                            icon: Icons.folder_outlined,
+                            title: '稿件管理',
+                            trailing: '草稿 · 已发布',
+                            onTap: () => _go(const ManageManuscriptsPage()),
+                          ),
+                          _Entry(
+                            icon: Icons.bar_chart,
+                            title: '流量数据',
+                            trailing: '${user.totalViews} 次浏览',
+                            onTap: () => _go(const StatsPage()),
+                          ),
+                        ],
+                      ),
+                      _EntryGroup(
+                        title: '我的内容',
+                        children: [
+                          _Entry(
+                            icon: Icons.bookmark_outline,
+                            title: '我的收藏',
+                            trailing: '${favorites.length}',
+                            onTap: () => _go(const FavoritesPage()),
+                          ),
+                          _Entry(
+                            icon: Icons.history,
+                            title: '浏览历史',
+                            trailing: '${records.historyRecords.length}',
+                            onTap: () => _go(const HistoryPage()),
+                          ),
+                          _Entry(
+                            icon: Icons.headphones_outlined,
+                            title: '听歌记录',
+                            onTap: () => _go(const ListenRecordsPage()),
+                          ),
+                          _Entry(
+                            icon: Icons.card_giftcard_outlined,
+                            title: '心愿单周边',
+                            onTap: () => _go(const WishlistPage()),
+                          ),
+                        ],
+                      ),
+                      // 付费功能开关：审核期间隐藏会员入口，代码保留
+                      if (kPayFeatureEnabled)
+                        _EntryGroup(
+                          title: '会员与服务',
+                          children: [
+                            _Entry(
+                              icon: Icons.workspace_premium_outlined,
+                              title: '会员中心',
+                              trailing: '会员 · 积分 · 装扮',
+                              onTap: () => _go(const MembershipPage()),
+                            ),
+                          ],
+                        ),
+                      _EntryGroup(
+                        title: '官方代购',
+                        children: [
+                          _Entry(
+                            icon: Icons.storefront_outlined,
+                            title: 'TaylorX 代购小店',
+                            trailing: '正版拼团 · 直邮',
+                            onTap: () => _go(const DaigouShopPage()),
+                          ),
+                        ],
+                      ),
+                      _EntryGroup(
+                        title: '成长',
+                        children: [
+                          _Entry(
+                            icon: Icons.bolt_outlined,
+                            title: '积分中心',
+                            trailing: '${user.points} 分 · Lv.${user.level}',
+                            onTap: () => _go(const PointsPage()),
+                          ),
+                          _Entry(
+                            icon: Icons.emoji_events_outlined,
+                            title: '成就徽章墙',
+                            onTap: () => _go(const BadgesPage()),
+                          ),
+                          _Entry(
+                            icon: Icons.music_note_outlined,
+                            title: '听前奏猜歌',
+                            trailing: '10 首 · 敢来吗',
+                            onTap: () => _go(const GuessSongPage()),
+                          ),
+                        ],
+                      ),
+                      _EntryGroup(
+                        title: '设置与帮助',
+                        children: [
+                          _Entry(
+                            icon: Icons.dark_mode_outlined,
+                            title: '深色模式',
+                            trailing: ThemeController.instance.label,
+                            onTap: () => _run(s._pickThemeMode),
+                          ),
+                          if (account?.email == '5669483@qq.com')
+                            _Entry(
+                              icon: Icons.admin_panel_settings_outlined,
+                              title: '站长面板',
+                              trailing: '码池 / 补货 / 审核员',
+                              onTap: () => _go(const StationAdminPage()),
+                            ),
+                          _Entry(
+                            icon: Icons.system_update_alt_rounded,
+                            title: '检查更新',
+                            trailing: 'v$kAppVersion',
+                            onTap: () => _run(s._checkUpdate),
+                            onLongPress: () =>
+                                _go(const ReleaseAdminPage()),
+                          ),
+                          _Entry(
+                            icon: Icons.bug_report_outlined,
+                            title: '诊断日志',
+                            trailing: DiagLog.length == 0
+                                ? '暂无记录'
+                                : '${DiagLog.length} 条',
+                            onTap: () => _run(s._showDiag),
+                          ),
+                          _Entry(
+                            icon: Icons.lock_outline_rounded,
+                            title: '修改密码',
+                            trailing: '安全设置',
+                            onTap: () => _go(const ChangePasswordPage()),
+                          ),
+                          _Entry(
+                            icon: Icons.help_outline_rounded,
+                            title: '常见问题',
+                            trailing: '图文不显示、帖子丢了看这里',
+                            onTap: () => _go(const FaqPage()),
+                          ),
+                          _Entry(
+                            icon: Icons.logout,
+                            title: '退出登录',
+                            danger: true,
+                            onTap: () => _run(() async {
+                              await provider.auth.logout();
+                              if (!s.context.mounted) return;
+                              Navigator.of(s.context).pushReplacement(
+                                MaterialPageRoute(
+                                  builder: (_) => const AuthPage(),
+                                ),
+                              );
+                            }),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              _bottomBar(),
+            ],
+          ),
         ),
+      ),
+    );
+  }
+
+  Widget _bottomBar() {
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.card(context),
+        border: Border(
+          top: BorderSide(color: AppColors.divider, width: 0.6),
+        ),
+      ),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+        children: [
+          _bottomBtn(Icons.qr_code_scanner, '扫一扫',
+              () => _go(const ScanQrPage())),
+          _bottomBtn(Icons.headset_mic_outlined, '帮助与客服',
+              () => _go(const FaqPage())),
+          _bottomBtn(Icons.settings_outlined, '设置', _scrollToSettings),
+        ],
+      ),
+    );
+  }
+
+  Widget _bottomBtn(IconData icon, String label, VoidCallback onTap) {
+    return GestureDetector(
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 46,
+            height: 46,
+            decoration: const BoxDecoration(
+              color: AppColors.primaryLight,
+              shape: BoxShape.circle,
+            ),
+            child: Icon(icon, size: 22, color: AppColors.primary),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            label,
+            style: const TextStyle(
+                fontSize: 11, color: AppColors.textSecondary),
+          ),
+        ],
       ),
     );
   }

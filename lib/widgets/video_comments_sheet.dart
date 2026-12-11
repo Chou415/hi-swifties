@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../data/comment_store.dart';
@@ -84,23 +86,35 @@ class _VideoCommentsSheetState extends State<VideoCommentsSheet> {
     final CommentStore store = provider.comments;
     final list = store.rootComments(_key);
 
-    return Container(
-      height: MediaQuery.of(context).size.height * 0.62,
-      decoration: const BoxDecoration(
-        color: Color(0xFF1C161A),
-        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
-      ),
-      child: Column(
-        children: [
-          const SizedBox(height: 10),
-          Container(
-            width: 36,
-            height: 4,
-            decoration: BoxDecoration(
-              color: Colors.white24,
-              borderRadius: BorderRadius.circular(2),
+    // 键盘弹起时把面板整体抬高，否则输入框会被键盘盖住（iOS 尤其明显，
+    // 表现就是"点了评论没法打字""面板被弹走"）
+    final inset = MediaQuery.viewInsetsOf(context).bottom;
+    final screenH = MediaQuery.sizeOf(context).height;
+    final sheetH = (screenH * 0.62)
+        .clamp(220.0, math.max(220.0, screenH - inset - 24))
+        .toDouble();
+
+    return AnimatedPadding(
+      duration: const Duration(milliseconds: 160),
+      curve: Curves.easeOut,
+      padding: EdgeInsets.only(bottom: inset),
+      child: Container(
+        height: sheetH,
+        decoration: const BoxDecoration(
+          color: Color(0xFF1C161A),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+        ),
+        child: Column(
+          children: [
+            const SizedBox(height: 10),
+            Container(
+              width: 36,
+              height: 4,
+              decoration: BoxDecoration(
+                color: Colors.white24,
+                borderRadius: BorderRadius.circular(2),
+              ),
             ),
-          ),
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 10),
             child: Text(
@@ -208,7 +222,8 @@ class _VideoCommentsSheetState extends State<VideoCommentsSheet> {
               ),
             ),
           ),
-        ],
+          ],
+        ),
       ),
     );
   }

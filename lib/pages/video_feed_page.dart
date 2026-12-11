@@ -160,27 +160,13 @@ class _VideoFeedPageState extends State<VideoFeedPage> {
     );
   }
 
-  /// 点评论：能内播的视频直接进播放页、自动开播并弹出评论区；
-  /// 外链视频（B 站等）还是只弹评论面板。
+  /// 点评论：视频流里原地弹评论面板，不再跳去全屏播放页。
+  /// （以前会 push 播放页再自动开评论区，用户体感就是"一点评论人就被弹走"）
   void _openComments(VideoItem video) {
-    final videos = ListenableProvider.of(context).videos;
-    final url = videos.playUrl(video);
-    if (VideoUrl.isPlayable(url)) {
-      Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (_) => VideoPlayerPage(
-            video: video,
-            startWithComments: true,
-          ),
-        ),
-      ).then((_) {
-        if (mounted) setState(() {});
-      });
-      return;
-    }
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: Colors.transparent,
       builder: (_) => VideoCommentsSheet(video: video),
     ).then((_) {

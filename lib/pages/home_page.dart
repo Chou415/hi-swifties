@@ -106,6 +106,8 @@ class _HomePageState extends State<HomePage> {
               ),
             ),
             const SizedBox(height: 14),
+            if (provider.posts.hasLoadError && feed.isNotEmpty)
+              _FeedNotice(text: '网络异常，正在显示上次加载的内容', onRetry: _refreshAll),
             if (feed.isEmpty)
               _emptyHint()
             else
@@ -291,6 +293,35 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _emptyHint() {
+    final store = ListenableProvider.of(context).posts;
+    // 有后端但加载失败时，不能再假装"没内容"，明确告诉用户是网络问题并给重试
+    if (store.hasLoadError) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 40, 16, 40),
+        child: Column(
+          children: [
+            Icon(Icons.cloud_off, size: 34, color: AppColors.primarySoft),
+            const SizedBox(height: 10),
+            Text('网络异常，内容没加载出来',
+                style: AppTextStyles.captionStyle(context)),
+            const SizedBox(height: 6),
+            Text(
+              store.lastError ?? '',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: AppTextStyles.captionStyle(context),
+            ),
+            const SizedBox(height: 14),
+            FilledButton.tonalIcon(
+              onPressed: _refreshAll,
+              icon: const Icon(Icons.refresh, size: 18),
+              label: const Text('重试'),
+            ),
+          ],
+        ),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 40, 16, 40),
       child: Column(
@@ -300,6 +331,47 @@ class _HomePageState extends State<HomePage> {
           Text(
             _tab == 1 ? '还没关注谁，去社区逛逛' : '这里还没有内容，发第一条吧',
             style: AppTextStyles.captionStyle(context),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 列表顶部的轻提示条（加载失败但还有旧内容时展示）
+class _FeedNotice extends StatelessWidget {
+  final String text;
+  final VoidCallback onRetry;
+
+  const _FeedNotice({required this.text, required this.onRetry});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: AppColors.primarySoft.withValues(alpha: 0.18),
+        borderRadius: BorderRadius.circular(AppSpacing.radiusCard),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.cloud_off, size: 16, color: AppColors.primary),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(text,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTextStyles.captionStyle(context)),
+          ),
+          TextButton(
+            onPressed: onRetry,
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              minimumSize: const Size(0, 32),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            child: const Text('重试'),
           ),
         ],
       ),

@@ -46,15 +46,27 @@ class PostStore extends ChangeNotifier {
   bool get isRemote => _remote;
   String? get lastError => _lastError;
 
+  /// 上一次远程加载是否失败（页面据此展示"网络异常 + 重试"）
+  bool get hasLoadError => _lastError != null;
+
   Future<void> load() async {
     if (ApiConfig.hasBackend) {
-      try {
-        await refresh();
-        return;
-      } catch (e) {
-        _lastError = e.toString();
-        debugPrint('[PostStore] 远程加载失败，回退本地：$e');
+      // 远端一次失败很可能只是网络抖动，先重试一次再报错
+      for (var attempt = 0; attempt < 2; attempt++) {
+        try {
+          await refresh();
+          return;
+        } catch (e) {
+          _lastError = e.toString();
+          debugPrint('[PostStore] 远程加载失败(${attempt + 1}/2)：$e');
+          if (attempt == 0) {
+            await Future<void>.delayed(const Duration(seconds: 1));
+          }
+        }
       }
+      // 接了后端就不要再静默回退成内置示例帖，交给页面提示"网络异常 + 重试"
+      notifyListeners();
+      return;
     }
     await _loadLocal();
   }
@@ -64,25 +76,44 @@ class PostStore extends ChangeNotifier {
     final data = await ApiClient.instance.get('/api/posts', query: {'limit': 50});
     final items = (data is Map ? data['items'] as List? : null) ?? const [];
 
-    _posts.clear();
-    _liked.clear();
-    _bookmarked.clear();
-    _likes.clear();
-    _bookmarks.clear();
-
+    // 先解析到临时集合，全部成功后再整体替换，避免中途出错把已有列表清空
+    final freshPosts = <Post>[];
+    final freshLiked = <String>{};
+    final freshBookmarked = <String>{};
+    final freshLikes = <String, int>{};
+    final freshBookmarks = <String, int>{};
     final totals = <String, int>{};
+
     for (final raw in items) {
       final map = (raw as Map).cast<String, dynamic>();
       final post = Post.fromJson(map);
-      _posts.add(post);
-      if (map['liked'] == true) _liked.add(post.id);
-      if (map['bookmarked'] == true) _bookmarked.add(post.id);
-      _likes[post.id] = (map['likes'] as num?)?.toInt() ?? post.likes;
-      _bookmarks[post.id] = (map['bookmarks'] as num?)?.toInt() ?? post.bookmarks;
+      freshPosts.add(post);
+      if (map['liked'] == true) freshLiked.add(post.id);
+      if (map['bookmarked'] == true) freshBookmarked.add(post.id);
+      freshLikes[post.id] = (map['likes'] as num?)?.toInt() ?? post.likes;
+      freshBookmarks[post.id] =
+          (map['bookmarks'] as num?)?.toInt() ?? post.bookmarks;
       totals[post.id] = (map['comments'] as num?)?.toInt() ?? 0;
     }
 
+    _posts
+      ..clear()
+      ..addAll(freshPosts);
+    _liked
+      ..clear()
+      ..addAll(freshLiked);
+    _bookmarked
+      ..clear()
+      ..addAll(freshBookmarked);
+    _likes
+      ..clear()
+      ..addAll(freshLikes);
+    _bookmarks
+      ..clear()
+      ..addAll(freshBookmarks);
+
     _remote = true;
+    _lastError = null;
     onCommentTotals?.call(totals);
     notifyListeners();
   }
@@ -110,6 +141,22 @@ class PostStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 发帖后立刻回读服务端，确认这条真进了库。
+  /// 读请求本身失败（网络抖动）时只记录，不阻断；读成功但查不到才判定失败。
+  Future<void> _confirmSaved(String postId) async {
+    try {
+      final data = await ApiClient.instance.get('/api/posts', query: {'limit': 50});
+      final items = (data is Map ? data['items'] as List? : null) ?? const [];
+      final found = items.any((e) => e is Map && e['id'] == postId);
+      if (!found) {
+        throw Exception('帖子没有保存到服务器，请检查网络后重试');
+      }
+    } catch (e) {
+      if (e is Exception && '$e'.contains('没有保存到服务器')) rethrow;
+      debugPrint('[PostStore] 发帖回读失败（不阻断）：$e');
+    }
+  }
+
   /// 发布新帖子，插到列表最前面。
   Future<Post> addPost({
     required String authorName,
@@ -127,6 +174,8 @@ class PostStore extends ChangeNotifier {
       });
       final map = (data as Map).cast<String, dynamic>();
       final post = Post.fromJson(map);
+      // 回读确认：服务端真的存下了这条再显示成功，避免"发完看着在、重开就没了"
+      await _confirmSaved(post.id);
       _posts.insert(0, post);
       _likes[post.id] = (map['likes'] as num?)?.toInt() ?? 0;
       _bookmarks[post.id] = (map['bookmarks'] as num?)?.toInt() ?? 0;

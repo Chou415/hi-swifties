@@ -8,6 +8,7 @@ import path from "node:path";
 import zlib from "node:zlib";
 import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
 import { createHandler } from "./core.js";
 
 // 存储方式三选一：
@@ -30,6 +31,56 @@ const PUBLIC_DIR = path.join(HERE, "public");
 
 // 这些前缀归后端接口，静态托管让路
 const API_PREFIXES = ["/api", "/auth", "/admin", "/uploads/", "/v/", "/health"];
+
+// —— 支付宝 AI 移动应用收款（CJS 支付模块，独立支付库 data/payment-db.json）——
+// 支付模块是零依赖 CJS（payment/*.js + alipay-sdk），这里用 createRequire 加载，
+// 并把它需要的 ctx（当前用户 / 支付库读写）桥接到本服务的用户体系与磁盘。
+let paymentRoutes = null;
+let paymentDb = null;
+let savePaymentDb = null;
+try {
+  const require = createRequire(import.meta.url);
+  paymentRoutes = require("./payment/routes.js");
+  const PAY_DATA_DIR = process.env.DATA_DIR || path.join(HERE, "data");
+  const paymentDbPath = path.join(PAY_DATA_DIR, "payment-db.json");
+  const PAYMENT_EMPTY = {
+    paymentOrders: [],
+    paymentRefunds: [],
+    paymentGrants: [],
+    paymentNotifyEvents: [],
+  };
+  try {
+    paymentDb = JSON.parse(fs.readFileSync(paymentDbPath, "utf8"));
+  } catch {
+    paymentDb = { ...PAYMENT_EMPTY };
+  }
+  for (const key of Object.keys(PAYMENT_EMPTY)) {
+    if (!Array.isArray(paymentDb[key])) paymentDb[key] = [];
+  }
+  savePaymentDb = () => {
+    const tmp = `${paymentDbPath}.tmp-${process.pid}`;
+    fs.writeFileSync(tmp, JSON.stringify(paymentDb, null, 2));
+    fs.renameSync(tmp, paymentDbPath);
+  };
+  // 与 core.js currentUser 同一套 token 规则：Authorization: Bearer <token>，查主库 users
+  const paymentCurrentUser = (req) => {
+    const auth = String(req.headers.authorization || "");
+    const token = auth.replace(/^Bearer\s+/i, "").trim();
+    if (!token) return null;
+    try {
+      const mainDbPath = path.join(PAY_DATA_DIR, "db.json");
+      const mainDb = JSON.parse(fs.readFileSync(mainDbPath, "utf8"));
+      return (mainDb.users || []).find((u) => u.token && u.token === token) || null;
+    } catch {
+      return null;
+    }
+  };
+  const paymentCtx = { db: paymentDb, saveDb: savePaymentDb, currentUser: paymentCurrentUser };
+  globalThis.__paymentCtx = paymentCtx;
+  console.log("[pay] 支付模块已加载，支付库：", paymentDbPath);
+} catch (error) {
+  console.error("[pay] 支付模块加载失败：", error && error.message);
+}
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -293,6 +344,31 @@ console.log(`[start] 静态目录 ${PUBLIC_DIR} ${fs.existsSync(PUBLIC_DIR) ? "(
 const server = http.createServer(async (req, res) => {
   const pathname = String(req.url || "/").split("?")[0];
 
+  // 支付宝支付路由：在 body 被统一缓冲之前拦截，由 CJS 支付模块自行读取原始请求流
+  if (paymentRoutes && pathname.startsWith("/api/pay/")) {
+    if (req.method === "OPTIONS") {
+      res.writeHead(204, {
+        "Access-Control-Allow-Origin": "*",
+        "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Admin-Token",
+        "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
+      });
+      res.end();
+      return;
+    }
+    try {
+      const payUrl = new URL(req.url, `http://${req.headers.host || "localhost"}`);
+      const handled = await paymentRoutes.handle(globalThis.__paymentCtx, req, res, pathname, payUrl);
+      if (handled) return;
+    } catch (e) {
+      console.error("[pay] 路由异常：", e && e.message);
+      if (!res.headersSent) {
+        res.writeHead(500, { "Content-Type": "application/json; charset=utf-8" });
+        res.end(JSON.stringify({ message: "支付服务异常，请稍后再试" }));
+      }
+      return;
+    }
+  }
+
   // 页面与静态资源优先；接口路径继续走业务路由
   if (!isApiPath(pathname) && (req.method === "GET" || req.method === "HEAD")) {
     try {
@@ -333,3 +409,14 @@ const server = http.createServer(async (req, res) => {
 server.listen(PORT, "0.0.0.0", () => {
   console.log(`Hi, Swifties API → http://0.0.0.0:${PORT}`);
 });
+
+// 未决支付订单补偿扫描：启动 5 秒后一次，之后每分钟一次（主动查单兜底，不依赖异步通知）
+if (paymentRoutes) {
+  const sweep = () => {
+    paymentRoutes
+      .sweepPending(paymentDb, savePaymentDb)
+      .catch((e) => console.error("[pay-sweep] 扫描失败：", e && e.message));
+  };
+  setTimeout(sweep, 5000);
+  setInterval(sweep, 60_000).unref();
+}

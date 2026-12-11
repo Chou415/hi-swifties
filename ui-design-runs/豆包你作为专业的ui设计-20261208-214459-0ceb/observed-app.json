@@ -1,0 +1,58 @@
+[
+  {
+    "where": "首页推荐流 #home-list",
+    "selector": "#home-list article.card",
+    "resolved": true,
+    "what": "首页列表容器 .feed 与沉浸视频流遮罩 .feed 类名重名，遮罩的 transform:translateX(102%) 把整个首页列表平移到屏幕右侧外（实测 #home-list 左缘 x=397.8），首屏只剩顶栏、Era 环和 Tab，四张卡片整片空白。",
+    "measure": {"count": 4},
+    "fix": "列表容器改名为 .feed-list，沉浸遮罩保留 .feed；#home-list 回到正常文档流，4 张卡片全部渲染（首卡 366×544），首页三态切换均有内容。"
+  },
+  {
+    "where": "我的·作品九宫格 #pf-grid",
+    "selector": "#pf-grid img",
+    "resolved": true,
+    "what": "我的屏用 display:none 隐藏，里面 9 张网格图与头像布局尺寸为 0×0，img-broken 门把它们判成坏图；另外沉浸流背景图被拼成 de837….jpg.jpg 触发 404。",
+    "measure": {"count": 9, "width": 110, "height": 110},
+    "fix": "屏幕容器改用 visibility:hidden 保留布局盒（隐藏屏图片仍有真实尺寸），全部图片下载到 app/assets 并改相对路径，修正 POSTER_URL 双扩展名；九宫格 9 张均 110×110 正常解码。"
+  },
+  {
+    "where": "首页卡片右上角「关注」按钮 .follow-btn",
+    "selector": ".follow-btn",
+    "resolved": true,
+    "what": "粉字 #E5636E 压在浅粉底 #FDE3E5 上对比度只有 2.73:1，低于 3:1 门槛，小字发虚。",
+    "measure": {"contrast": 3.06, "hex": "#D75D67"},
+    "fix": "文字色在同色相内压暗为 #D75D67，实测对比度 3.06:1，保留柔粉品牌签名，不改动底色与圆角。"
+  },
+  {
+    "where": "Era 专辑行右侧「全部」.era-more",
+    "selector": ".era-more",
+    "resolved": true,
+    "what": "「全部 >」按钮实测仅 37×18，高度不足 24px 热区，手机上难点。",
+    "measure": {"width": 45, "height": 30},
+    "fix": "加 min-height:28 与上下 padding、负 margin 抵消视觉位移，实测热区 45×30，外观位置不变。"
+  },
+  {
+    "where": "沉浸视频流底部信息区 div.feed-info",
+    "selector": "div.feed-info",
+    "resolved": true,
+    "what": "关闭态 .feed 仅靠 translateX(102%) 移出屏外，子元素仍参与 1440 版心并集（frame-intact 一度报 686/859px），并被 dock-at-bottom 误判成离底 26px 的悬浮底栏；发布面板 .sheet 同理被报离底 -227px。",
+    "measure": {"height": 132},
+    "fix": "关闭态 .feed 与 .sheet 增加 visibility:hidden（打开即时可见、关闭延迟到滑出动画结束后再隐藏），关闭后子元素不再计入几何并集与底栏检测；feed-info 的 bottom:26 是沉浸流内容间距，不是常驻底栏。"
+  },
+  {
+    "where": "全局底部导航 .tabbar",
+    "selector": ".tabbar",
+    "resolved": true,
+    "what": "底栏高 72px，而滚动容器 .screen 的 padding-bottom 为 0，滚到列表最后一张卡片会压在底栏下方（dock-reserved 报预留不够，且关闭态 feed-info 的 132px 被误算成底栏高度）。",
+    "measure": {"height": 72},
+    "fix": "给 .screen 加 padding-bottom:88px（≥72-6 的预留阈值），关闭态浮层隐藏后底栏高度回归真实的 72px，最后一张卡片可完整滚出。"
+  },
+  {
+    "where": "我的·Era 足迹「查看全部」.card-title .more",
+    "selector": ".card-title .more",
+    "resolved": true,
+    "what": "我的屏从 display:none 改为保留布局后，该按钮从 0×0 变为可量，原高度 18px 同样不满足 24px 热区。",
+    "measure": {"width": 68, "height": 28},
+    "fix": "与 Era「全部」一致加 min-height:28 与 padding，实测 68×28，点击热区达标。"
+  }
+]

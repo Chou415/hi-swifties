@@ -62,13 +62,27 @@ class AppImage extends StatelessWidget {
     final cw = p.startsWith('blob:') ? null : _cacheWidth(context);
 
     if (p.startsWith('http')) {
+      final thumb = _thumbUrl(p, cw);
       return Image.network(
-        _thumbUrl(p, cw),
+        thumb,
         width: width,
         height: height,
         fit: fit,
         cacheWidth: cw,
-        errorBuilder: (_, __, ___) => _placeholder(context),
+        // 服务端缩略图失败时退回原图，别直接显示占位图（用户会以为图挂了）
+        errorBuilder: (_, __, ___) {
+          if (thumb != p) {
+            return Image.network(
+              p,
+              width: width,
+              height: height,
+              fit: fit,
+              cacheWidth: cw,
+              errorBuilder: (_, __, ___) => _placeholder(context),
+            );
+          }
+          return _placeholder(context);
+        },
       );
     }
     if (p.startsWith('assets/')) {

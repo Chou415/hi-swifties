@@ -58,3 +58,5 @@ app.*.map.json
 *.hprof
 *.replay
 /android/app/*.log
+/.alipay-sandbox.json
+/.alipay-sandbox.*

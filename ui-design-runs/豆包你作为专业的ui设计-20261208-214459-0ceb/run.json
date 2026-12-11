@@ -1,0 +1,690 @@
+{
+  "version": 1,
+  "created": "2026-12-08T21:44:59",
+  "query": "豆包你作为专业的ui设计师你觉得怎么优化ui，先不动工程",
+  "contract": {
+    "query": "豆包你作为专业的ui设计师你觉得怎么优化ui，先不动工程",
+    "artifactClass": "mobile",
+    "surface": "mobile-app",
+    "provenance": "explicit",
+    "operation": "revise",
+    "handoff": [
+      "html",
+      "doc"
+    ],
+    "count": {
+      "unit": "屏",
+      "n": null,
+      "mode": "target",
+      "source": "载体默认"
+    },
+    "canvas": {
+      "w": 390,
+      "h": 844,
+      "source": "载体默认"
+    },
+    "ledger": [],
+    "attachments": [],
+    "skeleton": "app",
+    "title": "师你觉得怎么优化ui · 设计方案",
+    "workdir": "/home/user/Doubao/chats/38457177712692994/hi-swifties/ui-design-runs/豆包你作为专业的ui设计-20261208-214459-0ceb",
+    "deliverables": {
+      "doc": {
+        "proposal": "doc/proposal.xml",
+        "canvases": [
+          "doc/canvas-a.html",
+          "doc/canvas-b.html"
+        ],
+        "cover": "doc/cover.html",
+        "coverImage": "shots/cover.jpg",
+        "required": true,
+        "note": "设计思路、设计想法、设计语言、为什么这么设计；窄栏排版画布，像一份印出来的专题"
+      },
+      "product": {
+        "path": "app/index.html",
+        "profile": "app-screen",
+        "required": true,
+        "shape": "产品界面",
+        "h5Shape": "产品界面",
+        "note": "**真实产品界面原型**：首屏就是用户日常会看到的那一屏，不是关于它的说明"
+      }
+    },
+    "assetPlan": [
+      {
+        "role": "hero-bg",
+        "how": "image_gen",
+        "slot": "full-bleed",
+        "why": "首屏满版氛围，文字压在上面"
+      },
+      {
+        "role": "icon-set",
+        "how": "svg",
+        "slot": "inline",
+        "why": "图标必须用 SVG——生图出不了透明底"
+      },
+      {
+        "role": "texture",
+        "how": "css",
+        "slot": "layer",
+        "why": "底纹用 CSS 画，不占素材预算"
+      },
+      {
+        "role": "material-detail",
+        "how": "image_gen",
+        "slot": "full-bleed",
+        "why": "材质微距通栏"
+      },
+      {
+        "role": "scene-01",
+        "how": "image_gen",
+        "slot": "full-bleed",
+        "why": "使用场景，主体在画面里"
+      }
+    ],
+    "minVisualAssets": 5,
+    "frozen": "2026-12-08T21:44:59",
+    "hash": "5355f283d2662238"
+  },
+  "style": {
+    "query": "豆包你作为专业的ui设计师你觉得怎么优化ui，先不动工程",
+    "signature": {
+      "ground": null,
+      "typeVoice": null,
+      "imageWorld": null,
+      "layoutLogic": null,
+      "colorStrategy": null,
+      "motionVoice": null
+    },
+    "why": {
+      "ground": "query 没给这一维的信号 —— 由你按内容定",
+      "typeVoice": "query 没给这一维的信号 —— 由你按内容定",
+      "imageWorld": "query 没给这一维的信号 —— 由你按内容定",
+      "layoutLogic": "query 没给这一维的信号 —— 由你按内容定",
+      "colorStrategy": "query 没给这一维的信号 —— 由你按内容定",
+      "motionVoice": "query 没给这一维的信号 —— 由你按内容定"
+    },
+    "open": [
+      "ground",
+      "typeVoice",
+      "imageWorld",
+      "layoutLogic",
+      "colorStrategy",
+      "motionVoice"
+    ],
+    "divergence": {
+      "vsRecent": [
+        0,
+        0,
+        0
+      ],
+      "min": 0,
+      "require": 3
+    }
+  },
+  "receipts": {
+    "shot": [
+      {
+        "ts": "2026-12-08T21:55:53",
+        "path": "shots/app-full.png",
+        "source": "app/index.html",
+        "sha256": "4abfbfa9815eb05f3a0499604ec50f7ddec9d4b399209ff9e588bba2d30a7613",
+        "viewport": "390x844",
+        "mode": "full",
+        "bytes": 152829
+      },
+      {
+        "ts": "2026-12-08T21:56:25",
+        "path": "shots/app-screens/p01.png",
+        "source": "app/index.html",
+        "sha256": "4abfbfa9815eb05f3a0499604ec50f7ddec9d4b399209ff9e588bba2d30a7613",
+        "viewport": "390x844",
+        "mode": "states",
+        "bytes": 152829
+      },
+      {
+        "ts": "2026-12-08T21:56:34",
+        "path": "shots/app-screens/p02.png",
+        "source": "app/index.html",
+        "sha256": "30fb231899381cb491f15070ab0f147f5ba7f82106cfa396cdd4957f9e665c61",
+        "viewport": "390x844",
+        "mode": "states",
+        "bytes": 153137
+      },
+      {
+        "ts": "2026-12-08T21:56:43",
+        "path": "shots/app-screens/p03.png",
+        "source": "app/index.html",
+        "sha256": "823ed001ac2314affab3bddaa73d9915b4fc739b36dcb16827160ed0c38bfd8d",
+        "viewport": "390x844",
+        "mode": "states",
+        "bytes": 152811
+      },
+      {
+        "ts": "2026-12-08T21:56:53",
+        "path": "shots/app-screens/p04.png",
+        "source": "app/index.html",
+        "sha256": "0c3fa11715e9d8ccdb9b8fd5af962108baacf108b69fe4e6b445347277aaee7e",
+        "viewport": "390x844",
+        "mode": "states",
+        "bytes": 961759
+      },
+      {
+        "ts": "2026-12-08T21:57:03",
+        "path": "shots/app-screens/p05.png",
+        "source": "app/index.html",
+        "sha256": "e9e28d13e52694035d7574e9037ea80d0590e6bc9981501808354ebf68072c9b",
+        "viewport": "390x844",
+        "mode": "states",
+        "bytes": 1016385
+      },
+      {
+        "ts": "2026-12-08T21:57:13",
+        "path": "shots/app-screens/p06.png",
+        "source": "app/index.html",
+        "sha256": "71381e23175ab0384eea5b34c413160a9eeb01bfc0f53e1f7030f6080573686d",
+        "viewport": "390x844",
+        "mode": "states",
+        "bytes": 216479
+      },
+      {
+        "ts": "2026-12-08T22:01:25",
+        "path": "shots/app-full.png",
+        "source": "app/index.html",
+        "sha256": "30ff12dca52fdc07e06183ac7676ba787ba67fe64a2b44b68453aea0c75ee83c",
+        "viewport": "390x844",
+        "mode": "full",
+        "bytes": 887076
+      },
+      {
+        "ts": "2026-12-08T22:01:58",
+        "path": "shots/app-screens/p01.png",
+        "source": "app/index.html",
+        "sha256": "30ff12dca52fdc07e06183ac7676ba787ba67fe64a2b44b68453aea0c75ee83c",
+        "viewport": "390x844",
+        "mode": "states",
+        "bytes": 887076
+      },
+      {
+        "ts": "2026-12-08T22:02:07",
+        "path": "shots/app-screens/p02.png",
+        "source": "app/index.html",
+        "sha256": "219feaf1ee04a22897d5607c45048d100decaf78965a8e416af3338065e1b834",
+        "viewport": "390x844",
+        "mode": "states",
+        "bytes": 648842
+      },
+      {
+        "ts": "2026-12-08T22:02:17",
+        "path": "shots/app-screens/p03.png",
+        "source": "app/index.html",
+        "sha256": "bc65015e75e76bff9e9dbd8a4bc89eb2b8a152059614556d850c4f93505ebfc4",
+        "viewport": "390x844",
+        "mode": "states",
+        "bytes": 670797
+      },
+      {
+        "ts": "2026-12-08T22:02:27",
+        "path": "shots/app-screens/p04.png",
+        "source": "app/index.html",
+        "sha256": "c35113403aed02f80483c60ba603d3f7415fcd97f8191a64cf9d6c83bce80c39",
+        "viewport": "390x844",
+        "mode": "states",
+        "bytes": 961973
+      },
+      {
+        "ts": "2026-12-08T22:02:36",
+        "path": "shots/app-screens/p05.png",
+        "source": "app/index.html",
+        "sha256": "bc27fa8b01424b778fcd2072c838221fec6d7e84f8eb76ac63efaee387165f90",
+        "viewport": "390x844",
+        "mode": "states",
+        "bytes": 1016602
+      },
+      {
+        "ts": "2026-12-08T22:02:47",
+        "path": "shots/app-screens/p06.png",
+        "source": "app/index.html",
+        "sha256": "90df1156798ff6abb125126e6a04ec2a61d78e730d0c1803e0efbdc922693471",
+        "viewport": "390x844",
+        "mode": "states",
+        "bytes": 216662
+      },
+      {
+        "ts": "2026-12-08T22:08:57",
+        "path": "shots/app-full.png",
+        "source": "app/index.html",
+        "sha256": "62c90dd24aab324eb97cfca9ea1eb5210c8bb72c717401c62ae50874c1dc3adf",
+        "viewport": "390x844",
+        "mode": "full",
+        "bytes": 887078
+      },
+      {
+        "ts": "2026-12-08T22:09:01",
+        "path": "shots/app-screens/p01.png",
+        "source": "app/index.html",
+        "sha256": "62c90dd24aab324eb97cfca9ea1eb5210c8bb72c717401c62ae50874c1dc3adf",
+        "viewport": "390x844",
+        "mode": "states",
+        "bytes": 887078
+      },
+      {
+        "ts": "2026-12-08T22:09:03",
+        "path": "shots/app-screens/p02.png",
+        "source": "app/index.html",
+        "sha256": "c2a445183195369861ea3158d1bb3a86dfd11dd757364c8eb43d3ab360cc3487",
+        "viewport": "390x844",
+        "mode": "states",
+        "bytes": 648951
+      },
+      {
+        "ts": "2026-12-08T22:09:04",
+        "path": "shots/app-screens/p03.png",
+        "source": "app/index.html",
+        "sha256": "c423fb6758c9f4290f39566cb21594484e3f79862dcf83de1668fd45ba53b584",
+        "viewport": "390x844",
+        "mode": "states",
+        "bytes": 670862
+      },
+      {
+        "ts": "2026-12-08T22:09:06",
+        "path": "shots/app-screens/p04.png",
+        "source": "app/index.html",
+        "sha256": "c35113403aed02f80483c60ba603d3f7415fcd97f8191a64cf9d6c83bce80c39",
+        "viewport": "390x844",
+        "mode": "states",
+        "bytes": 961973
+      },
+      {
+        "ts": "2026-12-08T22:09:08",
+        "path": "shots/app-screens/p05.png",
+        "source": "app/index.html",
+        "sha256": "bc27fa8b01424b778fcd2072c838221fec6d7e84f8eb76ac63efaee387165f90",
+        "viewport": "390x844",
+        "mode": "states",
+        "bytes": 1016602
+      },
+      {
+        "ts": "2026-12-08T22:09:10",
+        "path": "shots/app-screens/p06.png",
+        "source": "app/index.html",
+        "sha256": "7a1caada9b8c989929d1315ced044bff433df775f98cca4ea2baf65645eefb7c",
+        "viewport": "390x844",
+        "mode": "states",
+        "bytes": 634055
+      },
+      {
+        "ts": "2026-12-08T22:12:30",
+        "path": "shots/app-full.png",
+        "source": "app/index.html",
+        "sha256": "62c90dd24aab324eb97cfca9ea1eb5210c8bb72c717401c62ae50874c1dc3adf",
+        "viewport": "390x844",
+        "mode": "full",
+        "bytes": 887078
+      },
+      {
+        "ts": "2026-12-08T22:12:34",
+        "path": "shots/app-screens/p01.png",
+        "source": "app/index.html",
+        "sha256": "62c90dd24aab324eb97cfca9ea1eb5210c8bb72c717401c62ae50874c1dc3adf",
+        "viewport": "390x844",
+        "mode": "states",
+        "bytes": 887078
+      },
+      {
+        "ts": "2026-12-08T22:12:36",
+        "path": "shots/app-screens/p02.png",
+        "source": "app/index.html",
+        "sha256": "c2a445183195369861ea3158d1bb3a86dfd11dd757364c8eb43d3ab360cc3487",
+        "viewport": "390x844",
+        "mode": "states",
+        "bytes": 648951
+      },
+      {
+        "ts": "2026-12-08T22:12:38",
+        "path": "shots/app-screens/p03.png",
+        "source": "app/index.html",
+        "sha256": "c423fb6758c9f4290f39566cb21594484e3f79862dcf83de1668fd45ba53b584",
+        "viewport": "390x844",
+        "mode": "states",
+        "bytes": 670862
+      },
+      {
+        "ts": "2026-12-08T22:12:39",
+        "path": "shots/app-screens/p04.png",
+        "source": "app/index.html",
+        "sha256": "e641fcf8136ad140c1fc4100c407130587371dcdd6c2476c6a2003e99b93d3fa",
+        "viewport": "390x844",
+        "mode": "states",
+        "bytes": 961478
+      },
+      {
+        "ts": "2026-12-08T22:12:41",
+        "path": "shots/app-screens/p05.png",
+        "source": "app/index.html",
+        "sha256": "ba6ca0a18f6dcef34271a025ea85970952e4746f2fa59da3b24726aee9c996e1",
+        "viewport": "390x844",
+        "mode": "states",
+        "bytes": 1016109
+      },
+      {
+        "ts": "2026-12-08T22:12:43",
+        "path": "shots/app-screens/p06.png",
+        "source": "app/index.html",
+        "sha256": "9a3269e121877b9f7c91542cac290280f35d739cc78f882ac60c1236f574dd1d",
+        "viewport": "390x844",
+        "mode": "states",
+        "bytes": 633994
+      },
+      {
+        "ts": "2026-12-08T22:15:49",
+        "path": "shots/app-screens/p01.png",
+        "source": "app/index.html",
+        "sha256": "62c90dd24aab324eb97cfca9ea1eb5210c8bb72c717401c62ae50874c1dc3adf",
+        "viewport": "390x844",
+        "mode": "states",
+        "bytes": 887078
+      },
+      {
+        "ts": "2026-12-08T22:15:50",
+        "path": "shots/app-screens/p02.png",
+        "source": "app/index.html",
+        "sha256": "c2a445183195369861ea3158d1bb3a86dfd11dd757364c8eb43d3ab360cc3487",
+        "viewport": "390x844",
+        "mode": "states",
+        "bytes": 648951
+      },
+      {
+        "ts": "2026-12-08T22:15:52",
+        "path": "shots/app-screens/p03.png",
+        "source": "app/index.html",
+        "sha256": "c423fb6758c9f4290f39566cb21594484e3f79862dcf83de1668fd45ba53b584",
+        "viewport": "390x844",
+        "mode": "states",
+        "bytes": 670862
+      },
+      {
+        "ts": "2026-12-08T22:15:54",
+        "path": "shots/app-screens/p04.png",
+        "source": "app/index.html",
+        "sha256": "e641fcf8136ad140c1fc4100c407130587371dcdd6c2476c6a2003e99b93d3fa",
+        "viewport": "390x844",
+        "mode": "states",
+        "bytes": 961478
+      },
+      {
+        "ts": "2026-12-08T22:15:55",
+        "path": "shots/app-screens/p05.png",
+        "source": "app/index.html",
+        "sha256": "ba6ca0a18f6dcef34271a025ea85970952e4746f2fa59da3b24726aee9c996e1",
+        "viewport": "390x844",
+        "mode": "states",
+        "bytes": 1016109
+      },
+      {
+        "ts": "2026-12-08T22:15:58",
+        "path": "shots/app-screens/p06.png",
+        "source": "app/index.html",
+        "sha256": "7a1caada9b8c989929d1315ced044bff433df775f98cca4ea2baf65645eefb7c",
+        "viewport": "390x844",
+        "mode": "states",
+        "bytes": 634055
+      },
+      {
+        "ts": "2026-12-08T22:15:59",
+        "path": "shots/app-screens/p07.png",
+        "source": "app/index.html",
+        "sha256": "db236d911dc6277e7b37af2644e907a89174aae1b6f649f37ee9e765a060d0bc",
+        "viewport": "390x844",
+        "mode": "states",
+        "bytes": 475946
+      },
+      {
+        "ts": "2026-12-08T22:16:06",
+        "path": "shots/desktop-1440.png",
+        "source": "app/index.html",
+        "sha256": "937049c4688a0d546af4817724732599593113017dd2b6065cdb522fec1e0fc5",
+        "viewport": "1440x900",
+        "mode": "full",
+        "bytes": 1962433
+      },
+      {
+        "ts": "2026-12-08T22:20:03",
+        "path": "shots/app-full.png",
+        "source": "app/index.html",
+        "sha256": "62c90dd24aab324eb97cfca9ea1eb5210c8bb72c717401c62ae50874c1dc3adf",
+        "viewport": "390x844",
+        "mode": "full",
+        "bytes": 887078
+      },
+      {
+        "ts": "2026-12-08T22:20:08",
+        "path": "shots/app-screens/p01.png",
+        "source": "app/index.html",
+        "sha256": "62c90dd24aab324eb97cfca9ea1eb5210c8bb72c717401c62ae50874c1dc3adf",
+        "viewport": "390x844",
+        "mode": "states",
+        "bytes": 887078
+      },
+      {
+        "ts": "2026-12-08T22:20:09",
+        "path": "shots/app-screens/p02.png",
+        "source": "app/index.html",
+        "sha256": "c2a445183195369861ea3158d1bb3a86dfd11dd757364c8eb43d3ab360cc3487",
+        "viewport": "390x844",
+        "mode": "states",
+        "bytes": 648951
+      },
+      {
+        "ts": "2026-12-08T22:20:11",
+        "path": "shots/app-screens/p03.png",
+        "source": "app/index.html",
+        "sha256": "c423fb6758c9f4290f39566cb21594484e3f79862dcf83de1668fd45ba53b584",
+        "viewport": "390x844",
+        "mode": "states",
+        "bytes": 670862
+      },
+      {
+        "ts": "2026-12-08T22:20:12",
+        "path": "shots/app-screens/p04.png",
+        "source": "app/index.html",
+        "sha256": "e641fcf8136ad140c1fc4100c407130587371dcdd6c2476c6a2003e99b93d3fa",
+        "viewport": "390x844",
+        "mode": "states",
+        "bytes": 961478
+      },
+      {
+        "ts": "2026-12-08T22:20:14",
+        "path": "shots/app-screens/p05.png",
+        "source": "app/index.html",
+        "sha256": "ba6ca0a18f6dcef34271a025ea85970952e4746f2fa59da3b24726aee9c996e1",
+        "viewport": "390x844",
+        "mode": "states",
+        "bytes": 1016109
+      },
+      {
+        "ts": "2026-12-08T22:20:16",
+        "path": "shots/app-screens/p06.png",
+        "source": "app/index.html",
+        "sha256": "7a1caada9b8c989929d1315ced044bff433df775f98cca4ea2baf65645eefb7c",
+        "viewport": "390x844",
+        "mode": "states",
+        "bytes": 634055
+      },
+      {
+        "ts": "2026-12-08T22:25:38",
+        "path": "shots/app-screens/p01.png",
+        "source": "app/index.html",
+        "sha256": "62c90dd24aab324eb97cfca9ea1eb5210c8bb72c717401c62ae50874c1dc3adf",
+        "viewport": "390x844",
+        "mode": "states",
+        "bytes": 887078
+      },
+      {
+        "ts": "2026-12-08T22:25:39",
+        "path": "shots/app-screens/p02.png",
+        "source": "app/index.html",
+        "sha256": "c2a445183195369861ea3158d1bb3a86dfd11dd757364c8eb43d3ab360cc3487",
+        "viewport": "390x844",
+        "mode": "states",
+        "bytes": 648951
+      },
+      {
+        "ts": "2026-12-08T22:25:41",
+        "path": "shots/app-screens/p03.png",
+        "source": "app/index.html",
+        "sha256": "c423fb6758c9f4290f39566cb21594484e3f79862dcf83de1668fd45ba53b584",
+        "viewport": "390x844",
+        "mode": "states",
+        "bytes": 670862
+      },
+      {
+        "ts": "2026-12-08T22:25:43",
+        "path": "shots/app-screens/p04.png",
+        "source": "app/index.html",
+        "sha256": "e641fcf8136ad140c1fc4100c407130587371dcdd6c2476c6a2003e99b93d3fa",
+        "viewport": "390x844",
+        "mode": "states",
+        "bytes": 961478
+      },
+      {
+        "ts": "2026-12-08T22:25:44",
+        "path": "shots/app-screens/p05.png",
+        "source": "app/index.html",
+        "sha256": "ba6ca0a18f6dcef34271a025ea85970952e4746f2fa59da3b24726aee9c996e1",
+        "viewport": "390x844",
+        "mode": "states",
+        "bytes": 1016109
+      },
+      {
+        "ts": "2026-12-08T22:25:47",
+        "path": "shots/app-screens/p06.png",
+        "source": "app/index.html",
+        "sha256": "7a1caada9b8c989929d1315ced044bff433df775f98cca4ea2baf65645eefb7c",
+        "viewport": "390x844",
+        "mode": "states",
+        "bytes": 634055
+      },
+      {
+        "ts": "2026-12-08T22:25:49",
+        "path": "shots/app-screens/p07.png",
+        "source": "app/index.html",
+        "sha256": "db236d911dc6277e7b37af2644e907a89174aae1b6f649f37ee9e765a060d0bc",
+        "viewport": "390x844",
+        "mode": "states",
+        "bytes": 475946
+      },
+      {
+        "ts": "2026-12-08T22:25:56",
+        "path": "shots/desktop-1440.png",
+        "source": "app/index.html",
+        "sha256": "d5553fc1f075f46efa073da0825d018aef3058f097f77efdaaa3ce3a9c9c5c82",
+        "viewport": "1440x900",
+        "mode": "full",
+        "bytes": 1944351
+      }
+    ],
+    "observe": [
+      {
+        "ts": "2026-12-08T22:19:50",
+        "url": "app/index.html",
+        "observed": "/home/user/Doubao/chats/38457177712692994/hi-swifties/ui-design-runs/豆包你作为专业的ui设计-20261208-214459-0ceb/observed-app.json",
+        "count": 7,
+        "resolved": true,
+        "resolvedCount": 7
+      },
+      {
+        "ts": "2026-12-08T22:20:36",
+        "url": "app/index.html",
+        "observed": "/home/user/Doubao/chats/38457177712692994/hi-swifties/ui-design-runs/豆包你作为专业的ui设计-20261208-214459-0ceb/observed-app.json",
+        "count": 7,
+        "resolved": true,
+        "resolvedCount": 7
+      }
+    ],
+    "check": [
+      {
+        "ts": "2026-12-08T21:57:40",
+        "profile": "app-screen",
+        "target": "app/index.html",
+        "sha": {
+          "app/index.html": "8cbf3bf70d54"
+        },
+        "block": [
+          "img-broken",
+          "text-invisible",
+          "frame-intact"
+        ],
+        "report": [
+          "img-remote-src",
+          "hit-area",
+          "dock-at-bottom"
+        ],
+        "assetCount": 23,
+        "passed": false
+      },
+      {
+        "ts": "2026-12-08T22:03:13",
+        "profile": "app-screen",
+        "target": "app/index.html",
+        "sha": {
+          "app/index.html": "bee15f7c95a9"
+        },
+        "block": [
+          "img-broken",
+          "text-invisible",
+          "frame-intact"
+        ],
+        "report": [
+          "hit-area",
+          "dock-at-bottom",
+          "dock-reserved"
+        ],
+        "assetCount": 23,
+        "passed": false
+      },
+      {
+        "ts": "2026-12-08T22:09:25",
+        "profile": "app-screen",
+        "target": "app/index.html",
+        "sha": {
+          "app/index.html": "588e1d2cf5a0"
+        },
+        "block": [
+          "frame-intact"
+        ],
+        "report": [
+          "hit-area"
+        ],
+        "assetCount": 19,
+        "passed": false
+      },
+      {
+        "ts": "2026-12-08T22:12:59",
+        "profile": "app-screen",
+        "target": "app/index.html",
+        "sha": {
+          "app/index.html": "5c4d1e9ebd3f"
+        },
+        "block": [],
+        "report": [],
+        "assetCount": 19,
+        "passed": true
+      },
+      {
+        "ts": "2026-12-08T22:20:32",
+        "profile": "app-screen",
+        "target": "app/index.html",
+        "sha": {
+          "app/index.html": "0f589bc78b54"
+        },
+        "block": [],
+        "report": [],
+        "assetCount": 19,
+        "passed": true
+      }
+    ],
+    "publish": [],
+    "read": []
+  },
+  "delivery": null
+}

@@ -98,3 +98,8 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // 支付宝 App 支付官方 SDK（PayTask 调起收银台），版本与服务端 alipay-sdk 4.14 配套
+    implementation("com.alipay.sdk:alipaysdk-android:15.8.17")
+}

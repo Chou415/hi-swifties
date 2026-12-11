@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
@@ -66,7 +68,8 @@ class _SplashPageState extends State<SplashPage> with TickerProviderStateMixin {
     final c = VideoPlayerController.asset('assets/opening/birthday-opening.mp4');
     _video = c;
     try {
-      await c.initialize();
+      // iOS 上偶发解码慢/黑屏，超过 3 秒就不再等，直接进品牌段
+      await c.initialize().timeout(const Duration(seconds: 3));
       await c.setLooping(false);
       c.addListener(_onVideoTick);
       if (!mounted) return;

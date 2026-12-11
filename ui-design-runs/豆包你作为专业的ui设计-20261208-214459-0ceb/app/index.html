@@ -1,0 +1,855 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1">
+<meta name="theme-color" content="#FDF6F7">
+<title>Hi, Swifties · UI 优化原型</title>
+<style>
+@font-face{font-family:'Caveat';src:url('assets/Caveat.ttf') format('truetype');font-weight:400 700;font-display:swap}
+:root{
+  --bg:#FDF6F7; --surface:#FFFFFF; --soft:#FDEEF0; --soft-2:#FBE3E7;
+  --ink:#2B2128; --ink-2:#5C4E54; --ink-3:#9C8B92; --line:#F3E3E7;
+  --primary:#E5636E; --primary-deep:#D14E5A; --primary-soft:#FDE3E5;
+  --grad:linear-gradient(135deg,#E5636E 0%,#F08A6B 32%,#F6A6C4 64%,#B565D8 100%);
+  --r-card:16px; --r-ctl:12px; --r-pill:999px;
+  --sh-card:0 6px 20px rgba(214,110,124,.10);
+  --sh-nav:0 -6px 24px rgba(214,110,124,.08);
+  --sh-fab:0 8px 18px rgba(229,99,110,.42);
+  --ease:cubic-bezier(.22,.75,.3,1);
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{background:radial-gradient(120% 90% at 50% 0%,#FDEEF0 0%,#F6D9DE 68%,#F1D0D7 100%);
+  color:var(--ink);overflow:hidden;
+  font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Noto Sans SC","Microsoft YaHei",system-ui,sans-serif;
+  font-size:15px;line-height:1.55;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+img{display:block}
+.ic{width:22px;height:22px;fill:currentColor;flex:none}
+.num{font-variant-numeric:tabular-nums}
+
+/* ── 舞台与手机机箱 ─────────────────────────────── */
+.stage{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.stage::before{content:"";position:absolute;inset:-18%;z-index:0;pointer-events:none;filter:blur(90px);opacity:.5;
+  background:radial-gradient(38% 30% at 22% 22%,rgba(229,99,110,.30),transparent 70%),
+             radial-gradient(42% 34% at 80% 78%,rgba(181,101,216,.24),transparent 70%)}
+#app{position:relative;z-index:1;width:100%;height:100%;overflow:hidden;background:var(--bg)}
+@media(min-width:760px){
+  #app{width:390px;height:min(844px,94vh);border-radius:46px;
+    box-shadow:0 0 0 11px #FFFFFF,0 0 0 13px #F0D7DD,0 44px 100px rgba(150,60,80,.30)}
+  .notch{position:absolute;top:9px;left:50%;transform:translateX(-50%);width:112px;height:27px;
+    border-radius:16px;background:#21181D;z-index:95}
+}
+@media(max-width:759px){.notch{display:none}.stage::before{display:none}}
+
+/* ── 状态栏 ─────────────────────────────────────── */
+.sb{position:absolute;top:0;left:0;right:0;height:44px;z-index:90;display:flex;align-items:center;
+  justify-content:space-between;padding:0 26px 0 30px;font-size:14px;font-weight:700;color:var(--ink);pointer-events:none}
+#app[data-screen="profile"] .sb,#app[data-screen="feed"] .sb{color:#fff}
+#app[data-screen="home"] .sb{background:linear-gradient(180deg,var(--bg) 58%,rgba(253,246,247,0))}
+#app[data-screen="profile"] .sb{background:linear-gradient(180deg,rgba(214,84,98,.92) 40%,rgba(214,84,98,0))}
+.sb-right{display:flex;align-items:center;gap:6px}
+
+/* ── 屏幕容器 ────────────────────────────────────── */
+.screen{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;visibility:hidden;
+  pointer-events:none;padding-bottom:88px;
+  scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.screen::-webkit-scrollbar{display:none}
+.screen.active{visibility:visible;pointer-events:auto}
+
+/* ── 首页：顶栏 ──────────────────────────────────── */
+.home-head{padding:52px 16px 4px;display:flex;align-items:center;gap:9px}
+.logo{font-family:'Caveat',"Brush Script MT",cursive;font-size:39px;font-weight:700;
+  color:var(--primary);line-height:1;letter-spacing:.3px;flex:1;
+  text-shadow:0 2px 0 rgba(229,99,110,.10)}
+.head-btn{width:38px;height:38px;border-radius:50%;background:var(--soft);display:grid;place-items:center;
+  color:var(--ink-2);flex:none;transition:transform .15s var(--ease)}
+.head-btn .ic{width:19px;height:19px}
+.head-btn:active{transform:scale(.9)}
+.head-avatar{width:38px;height:38px;border-radius:50%;object-fit:cover;border:2px solid #fff;
+  box-shadow:0 2px 8px rgba(214,110,124,.28);flex:none}
+
+/* ── Era 故事环 ─────────────────────────────────── */
+.era-head{display:flex;align-items:center;justify-content:space-between;padding:12px 16px 8px}
+.era-title{font-size:13.5px;font-weight:800;color:var(--ink);display:flex;align-items:center;gap:5px}
+.era-title .ic{width:15px;height:15px;color:var(--primary)}
+.era-more{font-size:11.5px;color:var(--ink-3);display:flex;align-items:center;gap:1px;
+  min-height:28px;padding:6px 4px;margin:-6px -4px}
+.era-more .ic{width:13px;height:13px}
+.era-row{display:flex;gap:13px;overflow-x:auto;padding:2px 16px 10px;scrollbar-width:none}
+.era-row::-webkit-scrollbar{display:none}
+.era{flex:none;width:62px;text-align:center}
+.era-ring{width:60px;height:60px;border-radius:50%;padding:2.5px;background:var(--grad);margin:0 auto;position:relative}
+.era-ring.off{background:#F0DDE1}
+.era-ring img{width:100%;height:100%;border-radius:50%;object-fit:cover;border:2px solid #fff}
+.era-label{font-size:11px;color:var(--ink-2);margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.era-add{position:absolute;right:-2px;bottom:-2px;width:18px;height:18px;border-radius:50%;
+  background:var(--primary);border:2px solid #fff;color:#fff;display:grid;place-items:center}
+.era-add .ic{width:11px;height:11px}
+
+/* ── 首页：大 Tab（文字+短下划线） ───────────────── */
+.tabs{display:flex;gap:26px;padding:4px 20px 0;position:sticky;top:44px;z-index:5;
+  background:linear-gradient(180deg,var(--bg) 80%,rgba(253,246,247,0))}
+.tab{position:relative;padding:8px 2px 11px;font-size:16px;color:var(--ink-3);font-weight:500;
+  transition:color .2s var(--ease)}
+.tab.active{color:var(--ink);font-weight:800;font-size:17px}
+.tab .bar{position:absolute;left:50%;bottom:2px;width:22px;height:3px;border-radius:2px;
+  background:var(--primary);transform:translateX(-50%) scaleX(0);transition:transform .25s var(--ease)}
+.tab.active .bar{transform:translateX(-50%) scaleX(1)}
+
+/* ── 帖子卡片 ────────────────────────────────────── */
+.feed-list{padding:10px 12px 18px}
+.card{background:var(--surface);border-radius:var(--r-card);padding:14px;margin-bottom:12px;box-shadow:var(--sh-card)}
+.card-head{display:flex;align-items:center;gap:10px}
+.avatar{width:40px;height:40px;border-radius:50%;object-fit:cover;flex:none}
+.avatar-letter{display:grid;place-items:center;background:var(--primary-soft);color:var(--primary);
+  font-weight:800;font-size:15px}
+.who{flex:1;min-width:0}
+.name{font-size:14.5px;font-weight:700;color:var(--ink);display:flex;align-items:center;gap:4px}
+.name .ic{width:15px;height:15px;color:var(--primary)}
+.time{font-size:11.5px;color:var(--ink-3);margin-top:1px}
+.follow-btn{flex:none;font-size:12.5px;font-weight:700;color:#D75D67;background:var(--primary-soft);
+  border-radius:999px;padding:6px 15px;transition:all .2s var(--ease)}
+.follow-btn:active{transform:scale(.94)}
+.follow-btn.followed{background:transparent;color:var(--ink-3);box-shadow:inset 0 0 0 1px var(--line)}
+.content{font-size:14.5px;line-height:1.65;color:var(--ink-2);margin-top:10px;
+  display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.tag{font-size:13px;color:var(--primary);margin-top:6px;font-weight:600}
+.media{margin-top:10px;border-radius:12px;overflow:hidden;position:relative;background:var(--soft)}
+.media.single img{width:100%;display:block;max-height:440px;object-fit:cover}
+.media.grid2{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.media.grid2 img{width:100%;aspect-ratio:1/1;object-fit:cover;display:block}
+.media.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.media.grid3 img{width:100%;aspect-ratio:1/1;object-fit:cover;display:block}
+.video-media{cursor:pointer}
+.video-media img{width:100%;display:block;aspect-ratio:16/10;object-fit:cover}
+.play-badge{position:absolute;inset:0;margin:auto;width:52px;height:52px;border-radius:50%;
+  background:rgba(43,33,40,.42);backdrop-filter:blur(4px);display:grid;place-items:center;color:#fff;
+  border:1.5px solid rgba(255,255,255,.55)}
+.play-badge .ic{width:26px;height:26px;margin-left:3px}
+.dur{position:absolute;right:8px;bottom:8px;background:rgba(0,0,0,.55);color:#fff;font-size:11px;
+  padding:2px 7px;border-radius:6px;font-variant-numeric:tabular-nums}
+.plays{position:absolute;left:8px;bottom:8px;background:rgba(0,0,0,.45);color:#fff;font-size:11px;
+  padding:2px 7px;border-radius:6px;display:flex;align-items:center;gap:3px}
+.plays .ic{width:12px;height:12px}
+.actions{display:flex;align-items:center;gap:2px;margin-top:9px}
+.act{display:flex;align-items:center;gap:5px;color:var(--ink-3);font-size:12.5px;padding:7px 9px;
+  border-radius:999px;transition:all .15s var(--ease)}
+.act .ic{width:20px;height:20px}
+.act:active{transform:scale(.88)}
+.act.liked{color:var(--primary)}
+.act.bookmarked{color:var(--primary)}
+.act.spacer{flex:1;pointer-events:none}
+
+/* ── 我的：渐变头区 ─────────────────────────────── */
+.pf-head{background:var(--grad);padding:52px 18px 56px;color:#fff;position:relative;overflow:hidden}
+.pf-head::after{content:"";position:absolute;right:-70px;top:-50px;width:230px;height:230px;border-radius:50%;
+  background:radial-gradient(circle,rgba(255,255,255,.22),transparent 70%)}
+.pf-head::before{content:"";position:absolute;left:-50px;bottom:-90px;width:200px;height:200px;border-radius:50%;
+  background:radial-gradient(circle,rgba(255,255,255,.14),transparent 70%)}
+.pf-top{display:flex;align-items:center;justify-content:space-between;position:relative;z-index:1}
+.pf-icon-btn{width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.18);
+  border:1px solid rgba(255,255,255,.35);display:grid;place-items:center;color:#fff}
+.pf-icon-btn .ic{width:18px;height:18px}
+.edit-pill{display:flex;align-items:center;gap:5px;background:rgba(255,255,255,.18);
+  border:1px solid rgba(255,255,255,.45);border-radius:999px;padding:7px 14px;font-size:12.5px;font-weight:700;color:#fff}
+.edit-pill .ic{width:14px;height:14px}
+.pf-id{display:flex;gap:14px;align-items:center;margin-top:16px;position:relative;z-index:1}
+.pf-avatar{width:72px;height:72px;border-radius:50%;object-fit:cover;border:3px solid rgba(255,255,255,.92);
+  box-shadow:0 6px 18px rgba(120,30,50,.25);flex:none}
+.pf-name{font-size:22px;font-weight:800;letter-spacing:.3px}
+.pf-no{font-size:12px;color:rgba(255,255,255,.9);margin-top:4px;display:flex;align-items:center;gap:4px}
+.pf-no .ic{width:12px;height:12px}
+.pf-stats{display:flex;gap:28px;margin-top:15px;position:relative;z-index:1}
+.stat .n{font-size:18px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.2}
+.stat .l{font-size:11.5px;color:rgba(255,255,255,.88);margin-top:1px}
+.pf-bio{margin-top:12px;font-size:13px;line-height:1.6;color:rgba(255,255,255,.96);position:relative;z-index:1}
+
+/* ── 我的：白色内容卡 ───────────────────────────── */
+.pf-body{margin-top:-34px;padding:0 12px 20px;position:relative;z-index:2}
+.pf-card{background:#fff;border-radius:var(--r-card);box-shadow:var(--sh-card);padding:4px 14px 12px;margin-bottom:12px}
+.pf-tabs{display:flex;align-items:center;gap:24px;border-bottom:1px solid var(--line)}
+.pf-tab{position:relative;padding:12px 2px 10px;font-size:15px;color:var(--ink-3);font-weight:500;
+  transition:color .2s var(--ease)}
+.pf-tab.active{color:var(--ink);font-weight:800}
+.pf-tab .bar{position:absolute;left:50%;bottom:-1px;width:24px;height:3px;border-radius:2px;
+  background:var(--primary);transform:translateX(-50%) scaleX(0);transition:transform .25s var(--ease)}
+.pf-tab.active .bar{transform:translateX(-50%) scaleX(1)}
+.pf-search{margin-left:auto;color:var(--ink-3);padding:8px;border-radius:50%}
+.pf-search .ic{width:19px;height:19px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding-top:10px}
+.tile{position:relative;aspect-ratio:1/1;border-radius:10px;overflow:hidden;background:var(--soft)}
+.tile img{width:100%;height:100%;object-fit:cover;display:block}
+.tile .vbadge{position:absolute;top:6px;right:6px;color:#fff;filter:drop-shadow(0 1px 2px rgba(0,0,0,.55))}
+.tile .vbadge .ic{width:16px;height:16px}
+.tile .likes{position:absolute;left:6px;bottom:5px;color:#fff;font-size:10.5px;display:flex;align-items:center;gap:3px;
+  text-shadow:0 1px 3px rgba(0,0,0,.65);font-variant-numeric:tabular-nums}
+.tile .likes .ic{width:12px;height:12px}
+.card-title{font-size:14.5px;font-weight:800;color:var(--ink);display:flex;align-items:center;
+  justify-content:space-between;padding-top:13px}
+.card-title .more{font-size:11.5px;color:var(--ink-3);font-weight:500;display:flex;align-items:center;gap:1px;
+  min-height:28px;padding:5px 4px;box-sizing:border-box}
+.card-title .more .ic{width:13px;height:13px}
+.era-foot-row{display:flex;gap:8px;margin-top:10px}
+.era-chip{flex:1;display:flex;align-items:center;gap:8px;background:var(--bg);border-radius:12px;padding:8px 9px;min-width:0}
+.era-chip img{width:32px;height:32px;border-radius:50%;object-fit:cover;flex:none}
+.era-chip .en{font-size:11.5px;font-weight:800;color:var(--ink);line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.era-chip .cn{font-size:10px;color:var(--ink-3);margin-top:1px}
+.creator-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:11px}
+.creator-entry{display:flex;align-items:center;gap:10px;background:var(--bg);border-radius:12px;padding:11px 12px;
+  transition:transform .15s var(--ease);text-align:left;width:100%}
+.creator-entry:active{transform:scale(.97)}
+.ce-ic{width:36px;height:36px;border-radius:10px;background:var(--primary-soft);color:var(--primary);
+  display:grid;place-items:center;flex:none}
+.ce-ic .ic{width:19px;height:19px}
+.ce-t{font-size:13px;font-weight:700;color:var(--ink)}
+.ce-s{font-size:10.5px;color:var(--ink-3);margin-top:1px;white-space:nowrap}
+
+/* ── 底部导航 ────────────────────────────────────── */
+.tabbar{position:absolute;left:0;right:0;bottom:0;z-index:40;height:72px;
+  background:rgba(255,255,255,.95);backdrop-filter:blur(14px);border-top:1px solid var(--line);
+  display:flex;align-items:flex-start;padding-top:8px;padding-bottom:14px}
+.nav-item{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;color:#9E9096;
+  font-size:10.5px;font-weight:500;transition:color .2s var(--ease)}
+.nav-item .ic{width:24px;height:24px}
+.nav-item.active{color:var(--primary)}
+.nav-plus-wrap{flex:1;display:flex;justify-content:center}
+.nav-plus{width:48px;height:32px;border-radius:12px;background:var(--grad);display:grid;place-items:center;
+  color:#fff;box-shadow:var(--sh-fab);margin-top:-4px;transition:transform .15s var(--ease)}
+.nav-plus:active{transform:scale(.92)}
+.nav-plus .ic{width:24px;height:24px}
+
+/* ── 沉浸视频流 ─────────────────────────────────── */
+.feed{position:absolute;inset:0;z-index:60;background:#000;transform:translateX(102%);
+  visibility:hidden;transition:transform .38s var(--ease),visibility 0s linear .38s;overflow:hidden}
+.feed.open{transform:translateX(0);visibility:visible;transition:transform .38s var(--ease),visibility 0s}
+.feed-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;
+  filter:blur(26px) brightness(.5) saturate(1.15);transform:scale(1.18)}
+.feed-tint{position:absolute;inset:0;background:linear-gradient(180deg,rgba(43,20,28,.55) 0%,
+  rgba(43,20,28,.08) 30%,rgba(43,20,28,.12) 55%,rgba(20,8,14,.80) 100%)}
+.feed-main{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;z-index:1}
+.feed-top{position:absolute;top:0;left:0;right:0;z-index:3;padding:52px 14px 0;display:flex;align-items:center;gap:12px}
+.f-icon-btn{width:36px;height:36px;border-radius:50%;background:rgba(0,0,0,.28);
+  border:1px solid rgba(255,255,255,.18);display:grid;place-items:center;color:#fff;backdrop-filter:blur(6px)}
+.f-icon-btn .ic{width:20px;height:20px}
+.feed-title{color:#fff;font-size:15px;font-weight:700;flex:1;text-align:center;text-shadow:0 1px 6px rgba(0,0,0,.4)}
+.feed-rail{position:absolute;right:10px;bottom:118px;z-index:3;display:flex;flex-direction:column;align-items:center;gap:19px}
+.rail-avatar{position:relative;width:48px;height:48px}
+.rail-avatar img{width:48px;height:48px;border-radius:50%;border:2px solid #fff;object-fit:cover}
+.rail-follow{position:absolute;left:50%;bottom:-7px;transform:translateX(-50%);width:18px;height:18px;border-radius:50%;
+  background:var(--primary);border:1.5px solid #fff;color:#fff;display:grid;place-items:center}
+.rail-follow .ic{width:11px;height:11px}
+.rail-btn{display:flex;flex-direction:column;align-items:center;gap:3px;color:#fff;
+  text-shadow:0 1px 5px rgba(0,0,0,.55);background:none}
+.rail-btn .ic{width:31px;height:31px;filter:drop-shadow(0 1px 3px rgba(0,0,0,.5))}
+.rail-btn .n{font-size:11.5px;font-weight:600}
+.rail-btn.liked{color:#FF5A6E}
+.feed-info{position:absolute;left:14px;right:86px;bottom:26px;z-index:3;color:#fff}
+.feed-author{font-size:16px;font-weight:800;text-shadow:0 1px 6px rgba(0,0,0,.5)}
+.feed-desc{font-size:13.5px;margin-top:6px;line-height:1.5;color:rgba(255,255,255,.95);text-shadow:0 1px 5px rgba(0,0,0,.5)}
+.feed-tag{font-size:12.5px;color:#FFC2CB;margin-top:5px;font-weight:600}
+.progress{margin-top:12px;height:3px;border-radius:2px;background:rgba(255,255,255,.28);overflow:hidden}
+.progress i{display:block;height:100%;width:32%;background:#fff;border-radius:2px}
+.feed-time{display:flex;justify-content:space-between;font-size:10.5px;color:rgba(255,255,255,.75);
+  margin-top:5px;font-variant-numeric:tabular-nums}
+.play-center{position:absolute;inset:0;margin:auto;width:66px;height:66px;border-radius:50%;
+  background:rgba(0,0,0,.42);border:1.5px solid rgba(255,255,255,.4);display:grid;place-items:center;
+  color:#fff;z-index:2;opacity:0;transition:opacity .2s;pointer-events:none}
+.play-center.show{opacity:1}
+.play-center .ic{width:30px;height:30px;margin-left:4px}
+.heart-burst{position:absolute;z-index:5;pointer-events:none;color:#FF4D6D;opacity:0}
+.heart-burst .ic{width:90px;height:90px;filter:drop-shadow(0 6px 18px rgba(255,40,90,.5))}
+.heart-burst.go{animation:burst .8s var(--ease)}
+@keyframes burst{0%{opacity:0;transform:scale(.3)}25%{opacity:1;transform:scale(1.15)}
+  60%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(1.3) translateY(-30px)}}
+
+/* ── 发布面板 ────────────────────────────────────── */
+.sheet-mask{position:absolute;inset:0;z-index:70;background:rgba(43,33,40,.45);
+  opacity:0;pointer-events:none;transition:opacity .25s}
+.sheet-mask.open{opacity:1;pointer-events:auto}
+.sheet{position:absolute;left:0;right:0;bottom:0;z-index:71;background:#fff;border-radius:24px 24px 0 0;
+  padding:10px 18px 30px;transform:translateY(102%);visibility:hidden;
+  transition:transform .32s var(--ease),visibility 0s linear .32s}
+.sheet.open{transform:translateY(0);visibility:visible;transition:transform .32s var(--ease),visibility 0s}
+.grab{width:38px;height:4px;border-radius:2px;background:#EBD9DE;margin:0 auto 14px}
+.sheet-title{font-size:15.5px;font-weight:800;text-align:center;margin-bottom:14px}
+.sheet-grid{display:flex;gap:12px}
+.sheet-tile{flex:1;background:var(--bg);border-radius:16px;padding:16px 14px;text-align:left;
+  transition:transform .15s var(--ease)}
+.sheet-tile:active{transform:scale(.97)}
+.st-ic{width:44px;height:44px;border-radius:13px;background:var(--primary-soft);color:var(--primary);
+  display:grid;place-items:center;margin-bottom:10px}
+.st-ic .ic{width:22px;height:22px}
+.st-t{font-size:14px;font-weight:800}
+.st-s{font-size:11px;color:var(--ink-3);margin-top:3px;line-height:1.45}
+
+/* ── Toast ──────────────────────────────────────── */
+.toast{position:absolute;left:50%;bottom:96px;z-index:80;transform:translate(-50%,12px);
+  background:rgba(43,33,40,.9);color:#fff;font-size:12.5px;padding:9px 18px;border-radius:999px;
+  opacity:0;pointer-events:none;transition:all .25s var(--ease);white-space:nowrap;max-width:86%;
+  overflow:hidden;text-overflow:ellipsis}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+
+/* ── 桌面端左侧说明 ─────────────────────────────── */
+.stage-hint{position:fixed;left:44px;top:50%;transform:translateY(-50%);width:272px;z-index:0;display:none;
+  font-size:13px;line-height:2.05;color:var(--ink-2);letter-spacing:.2px}
+@media(min-width:980px){.stage-hint{display:block}}
+.stage-hint::first-line{font-family:'Caveat',"Brush Script MT",cursive;font-size:34px;font-weight:700;
+  color:var(--primary);line-height:1.4;letter-spacing:.3px}
+@media(min-width:980px){.stage{padding-left:300px}}
+</style>
+</head>
+<body>
+
+<!-- 图标雪碧图（Phosphor regular，统一字重） -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-search" viewBox="0 0 256 256"><path d="M229.66,218.34l-50.07-50.06a88.11,88.11,0,1,0-11.31,11.31l50.06,50.07a8,8,0,0,0,11.32-11.32ZM40,112a72,72,0,1,1,72,72A72.08,72.08,0,0,1,40,112Z"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 256 256"><path d="M224,48V96a8,8,0,0,1-8,8H168a8,8,0,0,1,0-16h28.69L182.06,73.37a79.56,79.56,0,0,0-56.13-23.43h-.45A79.52,79.52,0,0,0,69.59,72.71,8,8,0,0,1,58.41,61.27a96,96,0,0,1,135,.79L208,76.69V48a8,8,0,0,1,16,0ZM186.41,183.29a80,80,0,0,1-112.47-.66L59.31,168H88a8,8,0,0,0,0-16H40a8,8,0,0,0-8,8v48a8,8,0,0,0,16,0V179.31l14.63,14.63A95.43,95.43,0,0,0,130,222.06h.53a95.36,95.36,0,0,0,67.07-27.33,8,8,0,0,0-11.18-11.44Z"/></symbol>
+  <symbol id="i-house" viewBox="0 0 256 256"><path d="M219.31,108.68l-80-80a16,16,0,0,0-22.62,0l-80,80A15.87,15.87,0,0,0,32,120v96a8,8,0,0,0,8,8h64a8,8,0,0,0,8-8V160h32v56a8,8,0,0,0,8,8h64a8,8,0,0,0,8-8V120A15.87,15.87,0,0,0,219.31,108.68ZM208,208H160V152a8,8,0,0,0-8-8H104a8,8,0,0,0-8,8v56H48V120l80-80,80,80Z"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 256 256"><path d="M104,40H56A16,16,0,0,0,40,56v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V56A16,16,0,0,0,104,40Zm0,64H56V56h48v48Zm96-64H152a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V56A16,16,0,0,0,200,40Zm0,64H152V56h48v48Zm-96,32H56a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V152A16,16,0,0,0,104,136Zm0,64H56V152h48v48Zm96-64H152a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V152A16,16,0,0,0,200,136Zm0,64H152V152h48v48Z"/></symbol>
+  <symbol id="i-heart" viewBox="0 0 256 256"><path d="M178,40c-20.65,0-38.73,8.88-50,23.89C116.73,48.88,98.65,40,78,40a62.07,62.07,0,0,0-62,62c0,70,103.79,126.66,108.21,129a8,8,0,0,0,7.58,0C136.21,228.66,240,172,240,102A62.07,62.07,0,0,0,178,40ZM128,214.8C109.74,204.16,32,155.69,32,102A46.06,46.06,0,0,1,78,56c19.45,0,35.78,10.36,42.6,27a8,8,0,0,0,14.8,0c6.82-16.67,23.15-27,42.6-27a46.06,46.06,0,0,1,46,46C224,155.61,146.24,204.15,128,214.8Z"/></symbol>
+  <symbol id="i-heart-fill" viewBox="0 0 256 256"><path d="M178,40c-20.65,0-38.73,8.88-50,23.89C116.73,48.88,98.65,40,78,40a62.07,62.07,0,0,0-62,62c0,70,103.79,126.66,108.21,129a8,8,0,0,0,7.58,0C136.21,228.66,240,172,240,102A62.07,62.07,0,0,0,178,40Z"/></symbol>
+  <symbol id="i-user" viewBox="0 0 256 256"><path d="M230.92,212c-15.23-26.33-38.7-45.21-66.09-54.16a72,72,0,1,0-73.66,0C63.78,166.78,40.31,185.66,25.08,212a8,8,0,1,0,13.85,8c18.84-32.56,52.14-52,89.07-52s70.23,19.44,89.07,52a8,8,0,1,0,13.85-8ZM72,96a56,56,0,1,1,56,56A56.06,56.06,0,0,1,72,96Z"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 256 256"><path d="M224,128a8,8,0,0,1-8,8H136v80a8,8,0,0,1-16,0V136H40a8,8,0,0,1,0-16h80V40a8,8,0,0,1,16,0v80h80A8,8,0,0,1,224,128Z"/></symbol>
+  <symbol id="i-play" viewBox="0 0 256 256"><path d="M232.4,114.49,88.32,26.35a16,16,0,0,0-16.2-.3A15.86,15.86,0,0,0,64,39.87V216.13A15.94,15.94,0,0,0,80,232a16.07,16.07,0,0,0,8.36-2.35L232.4,141.51a15.81,15.81,0,0,0,0-27ZM80,215.94V40l143.83,88Z"/></symbol>
+  <symbol id="i-bookmark" viewBox="0 0 256 256"><path d="M184,32H72A16,16,0,0,0,56,48V224a8,8,0,0,0,12.24,6.78L128,193.43l59.77,37.35A8,8,0,0,0,200,224V48A16,16,0,0,0,184,32Zm0,16V161.57l-51.77-32.35a8,8,0,0,0-8.48,0L72,161.56V48ZM132.23,177.22a8,8,0,0,0-8.48,0L72,209.57V180.43l56-35,56,35v29.14Z"/></symbol>
+  <symbol id="i-share" viewBox="0 0 256 256"><path d="M176,160a39.89,39.89,0,0,0-28.62,12.09l-46.1-29.63a39.8,39.8,0,0,0,0-28.92l46.1-29.63a40,40,0,1,0-8.66-13.45l-46.1,29.63a40,40,0,1,0,0,55.82l46.1,29.63A40,40,0,1,0,176,160Zm0-128a24,24,0,1,1-24,24A24,24,0,0,1,176,32ZM64,152a24,24,0,1,1,24-24A24,24,0,0,1,64,152Zm112,72a24,24,0,1,1,24-24A24,24,0,0,1,176,224Z"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 256 256"><path d="M216,48H40A16,16,0,0,0,24,64V224a15.85,15.85,0,0,0,9.24,14.5A16.13,16.13,0,0,0,40,240a15.89,15.89,0,0,0,10.25-3.78l.09-.07L83,208H216a16,16,0,0,0,16-16V64A16,16,0,0,0,216,48ZM40,224h0ZM216,192H80a8,8,0,0,0-5.23,1.95L40,224V64H216ZM88,112a8,8,0,0,1,8-8h64a8,8,0,0,1,0,16H96A8,8,0,0,1,88,112Zm0,32a8,8,0,0,1,8-8h64a8,8,0,1,1,0,16H96A8,8,0,0,1,88,144Z"/></symbol>
+  <symbol id="i-dots" viewBox="0 0 256 256"><path d="M140,128a12,12,0,1,1-12-12A12,12,0,0,1,140,128Zm56-12a12,12,0,1,0,12,12A12,12,0,0,0,196,116ZM60,116a12,12,0,1,0,12,12A12,12,0,0,0,60,116Z"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 256 256"><path d="M128,80a48,48,0,1,0,48,48A48.05,48.05,0,0,0,128,80Zm0,80a32,32,0,1,1,32-32A32,32,0,0,1,128,160Zm88-29.84q.06-2.16,0-4.32l14.92-18.64a8,8,0,0,0,1.48-7.06,107.21,107.21,0,0,0-10.88-26.25,8,8,0,0,0-6-3.93l-23.72-2.64q-1.48-1.56-3-3L186,40.54a8,8,0,0,0-3.94-6,107.71,107.71,0,0,0-26.25-10.87,8,8,0,0,0-7.06,1.49L130.16,40Q128,40,125.84,40L107.2,25.11a8,8,0,0,0-7.06-1.48A107.6,107.6,0,0,0,73.89,34.51a8,8,0,0,0-3.93,6L67.32,64.27q-1.56,1.49-3,3L40.54,70a8,8,0,0,0-6,3.94,107.71,107.71,0,0,0-10.87,26.25,8,8,0,0,0,1.49,7.06L40,125.84Q40,128,40,130.16L25.11,148.8a8,8,0,0,0-1.48,7.06,107.21,107.21,0,0,0,10.88,26.25,8,8,0,0,0,6,3.93l23.72,2.64q1.49,1.56,3,3L70,215.46a8,8,0,0,0,3.94,6,107.71,107.71,0,0,0,26.25,10.87,8,8,0,0,0,7.06-1.49L125.84,216q2.16.06,4.32,0l18.64,14.92a8,8,0,0,0,7.06,1.48,107.21,107.21,0,0,0,26.25-10.88,8,8,0,0,0,3.93-6l2.64-23.72q1.56-1.48,3-3L215.46,186a8,8,0,0,0,6-3.94,107.71,107.71,0,0,0,10.87-26.25,8,8,0,0,0-1.49-7.06Zm-16.1-6.5a73.93,73.93,0,0,1,0,8.68,8,8,0,0,0,1.74,5.48l14.19,17.73a91.57,91.57,0,0,1-6.23,15L187,173.11a8,8,0,0,0-5.1,2.64,74.11,74.11,0,0,1-6.14,6.14,8,8,0,0,0-2.64,5.1l-2.51,22.58a91.32,91.32,0,0,1-15,6.23l-17.74-14.19a8,8,0,0,0-5-1.75h-.48a73.93,73.93,0,0,1-8.68,0,8,8,0,0,0-5.48,1.74L100.45,215.8a91.57,91.57,0,0,1-15-6.23L82.89,187a8,8,0,0,0-2.64-5.1,74.11,74.11,0,0,1-6.14-6.14,8,8,0,0,0-5.1-2.64L46.43,170.6a91.32,91.32,0,0,1-6.23-15l14.19-17.74a8,8,0,0,0,1.74-5.48,73.93,73.93,0,0,1,0-8.68,8,8,0,0,0-1.74-5.48L40.2,100.45a91.57,91.57,0,0,1,6.23-15L69,82.89a8,8,0,0,0,5.1-2.64,74.11,74.11,0,0,1,6.14-6.14A8,8,0,0,0,82.89,69L85.4,46.43a91.32,91.32,0,0,1,15-6.23l17.74,14.19a8,8,0,0,0,5.48,1.74,73.93,73.93,0,0,1,8.68,0,8,8,0,0,0,5.48-1.74L155.55,40.2a91.57,91.57,0,0,1,15,6.23L173.11,69a8,8,0,0,0,2.64,5.1,74.11,74.11,0,0,1,6.14,6.14,8,8,0,0,0,5.1,2.64l22.58,2.51a91.32,91.32,0,0,1,6.23,15l-14.19,17.74A8,8,0,0,0,199.87,123.66Z"/></symbol>
+  <symbol id="i-pencil" viewBox="0 0 256 256"><path d="M227.31,73.37,182.63,28.68a16,16,0,0,0-22.63,0L36.69,152A15.86,15.86,0,0,0,32,163.31V208a16,16,0,0,0,16,16H92.69A15.86,15.86,0,0,0,104,219.31L227.31,96a16,16,0,0,0,0-22.63ZM92.69,208H48V163.31l88-88L180.69,120ZM192,108.68,147.31,64l24-24L216,84.68Z"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 256 256"><path d="M216,72H131.31L104,44.69A15.86,15.86,0,0,0,92.69,40H40A16,16,0,0,0,24,56V200.62A15.4,15.4,0,0,0,39.38,216H216.89A15.13,15.13,0,0,0,232,200.89V88A16,16,0,0,0,216,72ZM40,56H92.69l16,16H40ZM216,200H40V88H216Z"/></symbol>
+  <symbol id="i-back" viewBox="0 0 256 256"><path d="M224,128a8,8,0,0,1-8,8H59.31l58.35,58.34a8,8,0,0,1-11.32,11.32l-72-72a8,8,0,0,1,0-11.32l72-72a8,8,0,0,1,11.32,11.32L59.31,120H216A8,8,0,0,1,224,128Z"/></symbol>
+  <symbol id="i-image" viewBox="0 0 256 256"><path d="M208,32H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V48A16,16,0,0,0,208,32ZM48,48H208v77.38l-24.69-24.7a16,16,0,0,0-22.62,0L53.37,208H48ZM208,208H76l96-96,36,36v60ZM96,120A24,24,0,1,0,72,96,24,24,0,0,0,96,120Zm0-32a8,8,0,1,1-8,8A8,8,0,0,1,96,88Z"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 256 256"><path d="M247.31,124.76c-.35-.79-8.82-19.58-27.65-38.41C194.57,61.26,162.88,48,128,48S61.43,61.26,36.34,86.35C17.51,105.18,9,124,8.69,124.76a8,8,0,0,0,0,6.5c.35.79,8.82,19.57,27.65,38.4C61.43,194.74,93.12,208,128,208s66.57-13.26,91.66-38.34c18.83-18.83,27.3-37.61,27.65-38.4A8,8,0,0,0,247.31,124.76ZM128,192c-30.78,0-57.67-11.19-79.93-33.25A133.47,133.47,0,0,1,25,128,133.33,133.33,0,0,1,48.07,97.25C70.33,75.19,97.22,64,128,64s57.67,11.19,79.93,33.25A133.46,133.46,0,0,1,231.05,128C223.84,141.46,192.43,192,128,192Zm0-112a48,48,0,1,0,48,48A48.05,48.05,0,0,0,128,80Zm0,80a32,32,0,1,1,32-32A32,32,0,0,1,128,160Z"/></symbol>
+  <symbol id="i-x" viewBox="0 0 256 256"><path d="M205.66,194.34a8,8,0,0,1-11.32,11.32L128,139.31,61.66,205.66a8,8,0,0,1-11.32-11.32L116.69,128,50.34,61.66A8,8,0,0,1,61.66,50.34L128,116.69l66.34-66.35a8,8,0,0,1,11.32,11.32L139.31,128Z"/></symbol>
+  <symbol id="i-video" viewBox="0 0 256 256"><path d="M251.77,73a8,8,0,0,0-8.21.39L208,97.05V72a16,16,0,0,0-16-16H32A16,16,0,0,0,16,72V184a16,16,0,0,0,16,16H192a16,16,0,0,0,16-16V159l35.56,23.71A8,8,0,0,0,248,184a8,8,0,0,0,8-8V80A8,8,0,0,0,251.77,73ZM192,184H32V72H192V184Zm48-22.95-32-21.33V116.28L240,95Z"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 256 256"><path d="M221.8,175.94C216.25,166.38,208,139.33,208,104a80,80,0,1,0-160,0c0,35.34-8.26,62.38-13.81,71.94A16,16,0,0,0,48,200H88.81a40,40,0,0,0,78.38,0H208a16,16,0,0,0,13.8-24.06ZM128,216a24,24,0,0,1-22.62-16h45.24A24,24,0,0,1,128,216ZM48,184c7.7-13.24,16-43.92,16-80a64,64,0,1,1,128,0c0,36.05,8.28,66.73,16,80Z"/></symbol>
+  <symbol id="i-medal" viewBox="0 0 256 256"><path d="M216,96A88,88,0,1,0,72,163.83V240a8,8,0,0,0,11.58,7.16L128,225l44.43,22.21A8.07,8.07,0,0,0,176,248a8,8,0,0,0,8-8V163.83A87.85,87.85,0,0,0,216,96ZM56,96a72,72,0,1,1,72,72A72.08,72.08,0,0,1,56,96ZM168,227.06l-36.43-18.21a8,8,0,0,0-7.16,0L88,227.06V174.37a87.89,87.89,0,0,0,80,0ZM128,152A56,56,0,1,0,72,96,56.06,56.06,0,0,0,128,152Zm0-96A40,40,0,1,1,88,96,40,40,0,0,1,128,56Z"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 256 256"><path d="M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm0,192a88,88,0,1,1,88-88A88.1,88.1,0,0,1,128,216Zm64-88a8,8,0,0,1-8,8H128a8,8,0,0,1-8-8V72a8,8,0,0,1,16,0v48h48A8,8,0,0,1,192,128Z"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 256 256"><path d="M224,200h-8V40a8,8,0,0,0-8-8H152a8,8,0,0,0-8,8V80H96a8,8,0,0,0-8,8v40H48a8,8,0,0,0-8,8v64H32a8,8,0,0,0,0,16H224a8,8,0,0,0,0-16ZM160,48h40V200H160ZM104,96h40V200H104ZM56,144H88v56H56Z"/></symbol>
+  <symbol id="i-smile" viewBox="0 0 256 256"><path d="M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm0,192a88,88,0,1,1,88-88A88.1,88.1,0,0,1,128,216ZM80,108a12,12,0,1,1,12,12A12,12,0,0,1,80,108Zm96,0a12,12,0,1,1-12-12A12,12,0,0,1,176,108Zm-1.07,48c-10.29,17.79-27.4,28-46.93,28s-36.63-10.2-46.92-28a8,8,0,1,1,13.84-8c7.47,12.91,19.21,20,33.08,20s25.61-7.1,33.07-20a8,8,0,0,1,13.86,8Z"/></symbol>
+  <symbol id="i-music" viewBox="0 0 256 256"><path d="M210.3,56.34l-80-24A8,8,0,0,0,120,40V148.26A48,48,0,1,0,136,184V98.75l69.7,20.91A8,8,0,0,0,216,112V64A8,8,0,0,0,210.3,56.34ZM88,216a32,32,0,1,1,32-32A32,32,0,0,1,88,216ZM200,101.25l-64-19.2V50.75L200,70Z"/></symbol>
+  <symbol id="i-caret" viewBox="0 0 256 256"><path d="M181.66,133.66l-80,80a8,8,0,0,1-11.32-11.32L164.69,128,90.34,53.66a8,8,0,0,1,11.32-11.32l80,80A8,8,0,0,1,181.66,133.66Z"/></symbol>
+  <symbol id="i-list" viewBox="0 0 256 256"><path d="M224,128a8,8,0,0,1-8,8H40a8,8,0,0,1,0-16H216A8,8,0,0,1,224,128ZM40,72H216a8,8,0,0,0,0-16H40a8,8,0,0,0,0,16ZM216,184H40a8,8,0,0,0,0,16H216a8,8,0,0,0,0-16Z"/></symbol>
+  <symbol id="i-qr" viewBox="0 0 256 256"><path d="M104,40H56A16,16,0,0,0,40,56v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V56A16,16,0,0,0,104,40Zm0,64H56V56h48v48Zm0,32H56a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V152A16,16,0,0,0,104,136Zm0,64H56V152h48v48ZM200,40H152a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V56A16,16,0,0,0,200,40Zm0,64H152V56h48v48Zm-64,72V144a8,8,0,0,1,16,0v32a8,8,0,0,1-16,0Zm80-16a8,8,0,0,1-8,8H184v40a8,8,0,0,1-8,8H144a8,8,0,0,1,0-16h24V144a8,8,0,0,1,16,0v8h24A8,8,0,0,1,216,160Zm0,32v16a8,8,0,0,1-16,0V192a8,8,0,0,1,16,0Z"/></symbol>
+</svg>
+
+<div class="stage">
+  <!-- 桌面端说明（单文字块，避免在 1440 取景门里被当成版心内容） -->
+  <aside class="stage-hint">Hi, Swifties<br>柔粉体系 2.0 · 高保真原型（未改动工程）<br>首页 / 我的 / 沉浸视频流 三屏可点<br>底部导航、Tab、关注、＋发布面板均可交互</aside>
+
+  <div id="app" data-screen="home">
+    <div class="notch"></div>
+
+    <!-- 状态栏 -->
+    <div class="sb">
+      <span class="num">9:41</span>
+      <span class="sb-right">
+        <svg width="18" height="12" viewBox="0 0 18 12" fill="currentColor"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0.5" width="3" height="11.5" rx="1"/></svg>
+        <svg width="16" height="12" viewBox="0 0 16 12" fill="currentColor"><path d="M8 10.5a1.4 1.4 0 1 0 0-2.8 1.4 1.4 0 0 0 0 2.8ZM3.2 6.1a6.8 6.8 0 0 1 9.6 0l-1.3 1.3a4.9 4.9 0 0 0-7 0L3.2 6.1ZM.6 3.5a10.5 10.5 0 0 1 14.8 0l-1.3 1.3a8.6 8.6 0 0 0-12.2 0L.6 3.5Z"/></svg>
+        <svg width="26" height="13" viewBox="0 0 26 13" fill="none"><rect x=".5" y=".5" width="22" height="12" rx="3.5" stroke="currentColor" opacity=".5"/><rect x="2" y="2" width="17" height="9" rx="2" fill="currentColor"/><path d="M24.5 4.5v4a2.2 2.2 0 0 0 0-4Z" fill="currentColor" opacity=".5"/></svg>
+      </span>
+    </div>
+
+    <!-- ═══════ 屏幕一：首页 ═══════ -->
+    <section class="screen active" id="screen-home">
+      <header class="home-head">
+        <div class="logo">Hi, Swifties</div>
+        <button class="head-btn" data-toast="原型演示：刷新推荐"><svg class="ic"><use href="#i-refresh"/></svg></button>
+        <button class="head-btn" data-toast="原型演示：搜索专辑、帖子与 Swiftie"><svg class="ic"><use href="#i-search"/></svg></button>
+        <button class="head-btn" data-toast="原型演示：暂无新通知"><svg class="ic"><use href="#i-bell"/></svg></button>
+        <img class="head-avatar" src="assets/avatar_1.png" alt="我的头像">
+      </header>
+
+      <div class="era-head">
+        <span class="era-title"><svg class="ic"><use href="#i-music"/></svg>Era 专辑</span>
+        <button class="era-more" data-toast="原型演示：全部 Era">全部<svg class="ic"><use href="#i-caret"/></svg></button>
+      </div>
+      <div class="era-row" id="era-row"></div>
+
+      <nav class="tabs" id="home-tabs">
+        <button class="tab active" data-tab="recommend">推荐<span class="bar"></span></button>
+        <button class="tab" data-tab="following">关注<span class="bar"></span></button>
+        <button class="tab" data-tab="video">视频<span class="bar"></span></button>
+      </nav>
+
+      <div class="feed-list" id="home-list"></div>
+    </section>
+
+    <!-- ═══════ 屏幕二：我的 ═══════ -->
+    <section class="screen" id="screen-profile">
+      <header class="pf-head">
+        <div class="pf-top">
+          <button class="pf-icon-btn" data-toast="原型演示：侧边菜单"><svg class="ic"><use href="#i-list"/></svg></button>
+          <div style="display:flex;gap:9px;align-items:center">
+            <button class="edit-pill" data-toast="原型演示：编辑资料"><svg class="ic"><use href="#i-pencil"/></svg>编辑资料</button>
+            <button class="pf-icon-btn" data-toast="原型演示：设置"><svg class="ic"><use href="#i-gear"/></svg></button>
+          </div>
+        </div>
+        <div class="pf-id">
+          <img class="pf-avatar" src="assets/avatar_1.png" alt="头像">
+          <div style="min-width:0">
+            <div class="pf-name">Ryan · Freedom</div>
+            <div class="pf-no">Swiftie 号 55066267</div>
+            <div class="pf-no"><svg class="ic"><use href="#i-qr"/></svg>IP 属地 · 基站</div>
+          </div>
+        </div>
+        <div class="pf-stats">
+          <div class="stat"><div class="n">3</div><div class="l">关注</div></div>
+          <div class="stat"><div class="n">2</div><div class="l">粉丝</div></div>
+          <div class="stat"><div class="n">2</div><div class="l">获赞</div></div>
+        </div>
+        <p class="pf-bio">写一句简介，让其他 Swiftie 认识你 ✨</p>
+      </header>
+
+      <div class="pf-body">
+        <div class="pf-card">
+          <div class="pf-tabs" id="pf-tabs">
+            <button class="pf-tab active" data-tab="works">作品<span class="bar"></span></button>
+            <button class="pf-tab" data-tab="fav">收藏<span class="bar"></span></button>
+            <button class="pf-tab" data-tab="liked">赞过<span class="bar"></span></button>
+            <button class="pf-search" data-toast="原型演示：在我的作品中搜索"><svg class="ic"><use href="#i-search"/></svg></button>
+          </div>
+          <div class="grid3" id="pf-grid"></div>
+        </div>
+
+        <div class="pf-card">
+          <div class="card-title">我的 Era 足迹
+            <button class="more" data-toast="原型演示：Era 足迹详情">查看全部<svg class="ic"><use href="#i-caret"/></svg></button>
+          </div>
+          <div class="era-foot-row" id="era-foot"></div>
+        </div>
+
+        <div class="pf-card">
+          <div class="card-title">创作者中心</div>
+          <div class="creator-grid">
+            <button class="creator-entry" data-toast="原型演示：稿件管理（草稿 / 已发布）">
+              <span class="ce-ic"><svg class="ic"><use href="#i-folder"/></svg></span>
+              <span><span class="ce-t">稿件管理</span><span class="ce-s" style="display:block">草稿 · 已发布</span></span>
+            </button>
+            <button class="creator-entry" data-toast="原型演示：流量数据">
+              <span class="ce-ic"><svg class="ic"><use href="#i-chart"/></svg></span>
+              <span><span class="ce-t">流量数据</span><span class="ce-s" style="display:block">2 次浏览</span></span>
+            </button>
+            <button class="creator-entry" data-toast="原型演示：浏览记录">
+              <span class="ce-ic"><svg class="ic"><use href="#i-clock"/></svg></span>
+              <span><span class="ce-t">浏览记录</span><span class="ce-s" style="display:block">看过的作品</span></span>
+            </button>
+            <button class="creator-entry" data-toast="原型演示：小工具（积分 · 更多）">
+              <span class="ce-ic"><svg class="ic"><use href="#i-grid"/></svg></span>
+              <span><span class="ce-t">小工具</span><span class="ce-s" style="display:block">积分 · 更多</span></span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═══════ 屏幕三：沉浸视频流（覆盖层） ═══════ -->
+    <div class="feed" id="feed">
+      <img class="feed-bg" id="feedBg" alt="">
+      <div class="feed-tint"></div>
+      <video class="feed-main" id="feedMain" muted loop playsinline preload="metadata"></video>
+
+      <div class="feed-top">
+        <button class="f-icon-btn" id="feedBack"><svg class="ic"><use href="#i-back"/></svg></button>
+        <div class="feed-title">巡演现场</div>
+        <button class="f-icon-btn" data-toast="原型演示：更多操作"><svg class="ic"><use href="#i-dots"/></svg></button>
+      </div>
+
+      <div class="feed-rail">
+        <div class="rail-avatar">
+          <img src="assets/a663855d-8d34-4683-8dd1-0d9d9047ab04.jpg" alt="evermore">
+          <span class="rail-follow"><svg class="ic"><use href="#i-plus"/></svg></span>
+        </div>
+        <button class="rail-btn" id="railLike">
+          <svg class="ic"><use href="#i-heart"/></svg><span class="n" id="railLikeN">6</span>
+        </button>
+        <button class="rail-btn" data-toast="原型演示：评论区">
+          <svg class="ic"><use href="#i-chat"/></svg><span class="n">3</span>
+        </button>
+        <button class="rail-btn" data-toast="原型演示：已收藏">
+          <svg class="ic"><use href="#i-bookmark"/></svg><span class="n">收藏</span>
+        </button>
+        <button class="rail-btn" data-toast="原型演示：分享给 Swiftie">
+          <svg class="ic"><use href="#i-share"/></svg><span class="n">分享</span>
+        </button>
+      </div>
+
+      <div class="feed-info">
+        <div class="feed-author">@evermore</div>
+        <div class="feed-desc">city of lover · 横屏视频自动以模糊背景完整呈现，不再被裁切</div>
+        <div class="feed-tag">#巡演现场 #Lover</div>
+        <div class="progress"><i></i></div>
+        <div class="feed-time"><span>0:04</span><span>4:58</span></div>
+      </div>
+
+      <div class="play-center" id="playCenter"><svg class="ic"><use href="#i-play"/></svg></div>
+      <div class="heart-burst" id="heartBurst"><svg class="ic"><use href="#i-heart-fill"/></svg></div>
+    </div>
+
+    <!-- 发布面板 -->
+    <div class="sheet-mask" id="sheetMask"></div>
+    <div class="sheet" id="sheet">
+      <div class="grab"></div>
+      <div class="sheet-title">选择发布类型</div>
+      <div class="sheet-grid">
+        <button class="sheet-tile" id="sheetImage">
+          <span class="st-ic"><svg class="ic"><use href="#i-image"/></svg></span>
+          <div class="st-t">发图文</div>
+          <div class="st-s">多图排版 · 话题 · 专辑分类</div>
+        </button>
+        <button class="sheet-tile" id="sheetVideo">
+          <span class="st-ic"><svg class="ic"><use href="#i-video"/></svg></span>
+          <div class="st-t">发视频</div>
+          <div class="st-s">横竖屏自适应 · 水印 · 封面</div>
+        </button>
+      </div>
+    </div>
+
+    <!-- Toast -->
+    <div class="toast" id="toast"></div>
+
+    <!-- 底部导航 -->
+    <nav class="tabbar" id="tabbar">
+      <button class="nav-item active" data-nav="home" data-screen="home" data-tab="recommend">
+        <svg class="ic"><use href="#i-house"/></svg><span>首页</span>
+      </button>
+      <button class="nav-item" data-nav="community" data-screen="home" data-tab="recommend">
+        <svg class="ic"><use href="#i-grid"/></svg><span>社区</span>
+      </button>
+      <div class="nav-plus-wrap"><button class="nav-plus" id="plusBtn"><svg class="ic"><use href="#i-plus"/></svg></button></div>
+      <button class="nav-item" data-nav="following" data-screen="home" data-tab="following">
+        <svg class="ic"><use href="#i-heart"/></svg><span>关注</span>
+      </button>
+      <button class="nav-item" data-nav="profile" data-screen="profile">
+        <svg class="ic"><use href="#i-user"/></svg><span>我的</span>
+      </button>
+    </nav>
+  </div>
+</div>
+
+<script>
+const B = 'https://hi-swifties.43-134-216-151.sslip.io';
+const C = n => 'assets/' + n + '.jpg';
+const U = n => 'assets/' + n + '.jpg';
+const AV = 'assets/avatar_1.png';
+
+/* ── 数据：Era 故事环 ── */
+const eras = [
+  {name:'我的故事', img:AV, add:true},
+  {name:'Lover', img:C('lover')},
+  {name:'1989', img:C('1989')},
+  {name:'folklore', img:C('folklore')},
+  {name:'Speak Now', img:C('speak_now')},
+  {name:'Red', img:C('red')},
+  {name:'Midnights', img:C('midnights')},
+  {name:'Showgirl', img:C('showgirl')}
+];
+document.getElementById('era-row').innerHTML = eras.map((e,i)=>`
+  <div class="era">
+    <div class="era-ring ${i===0?'':'off'}">
+      <img src="${e.img}" alt="${e.name}">
+      ${e.add?'<span class="era-add"><svg class="ic"><use href="#i-plus"/></svg></span>':''}
+    </div>
+    <div class="era-label">${e.name}</div>
+  </div>`).join('');
+
+/* ── 数据：首页帖子（真实内容） ── */
+const video1 = {type:'video', author:'evermore', avatar:U('a663855d-8d34-4683-8dd1-0d9d9047ab04'),
+  time:'12月4日', title:'city of lover', tag:'巡演现场',
+  poster:U('de837c3c-4fd4-48b4-994b-321067898f01'), duration:'4:58', plays:15, likes:6, comments:3};
+const video2 = {type:'video', author:'TaylorX', initial:'T', time:'12月6日', title:'Midnights 巡演混剪',
+  tag:'巡演现场', poster:C('midnights'), duration:'3:42', plays:'1.2万', likes:328, comments:41};
+const posts = [
+  {id:'p1', author:'Swiftie_13', initial:'S', time:'2 小时前', verified:true,
+   content:'每个 Era 都在讲同一个故事，已经循环一整天了，新专循环根本停不下来。',
+   tag:'The Life of a Showgirl', images:[C('showgirl')], likes:326, comments:48},
+  {id:'p2', author:'Bob Taylor', initial:'B', time:'4 小时前',
+   content:'霉霉金球奖提名了！！！这次年歌稳了吧，坐等颁奖季。',
+   tag:'专辑', images:[U('0b9830e6-ce6e-42a8-96ac-50b7716927fb'),U('0ba8a124-f08e-4738-9f3d-0efa5921fdcf')], likes:128, comments:36},
+  video1,
+  {id:'p5', author:'北极卡卡', initial:'北', time:'12-07',
+   content:'12个月12专头像更新ing，你最喜欢哪一版？',
+   tag:'专辑', images:[U('dfa9e10f-91b1-48fd-b36f-e8d26e5c9759')], likes:12, comments:5},
+  {id:'p3', author:'fan', initial:'F', time:'昨天 23:40',
+   content:'大半夜睡不着，突然就 get 到了，顿悟了。',
+   tag:'日常', images:[U('55a6ba2e-00ce-44b9-800d-ea0a32e8f01d')], likes:2, comments:1},
+  {id:'p6', author:'Harry', initial:'H', time:'12-06',
+   content:'今天听什么？当然是 Midnights 全专循环。',
+   tag:'歌曲', images:[U('39333939-446c-43f2-81f0-2401a327830c')], likes:6, comments:2},
+  video2
+];
+const feeds = {
+  recommend: [posts[0],posts[1],posts[2],posts[3]],
+  following: [posts[2],posts[4],posts[5]],
+  video: [posts[2],posts[6]]
+};
+
+function avatarHtml(p){
+  return p.avatar
+    ? `<img class="avatar" src="${p.avatar}" alt="">`
+    : `<div class="avatar avatar-letter">${p.initial}</div>`;
+}
+function mediaHtml(p){
+  if(p.type==='video'){
+    return `<div class="media video-media" data-video="1">
+      <img src="${p.poster}" alt="${p.title||'视频封面'}">
+      <div class="play-badge"><svg class="ic"><use href="#i-play"/></svg></div>
+      <span class="plays"><svg class="ic"><use href="#i-eye"/></svg>${p.plays}</span>
+      <span class="dur">${p.duration}</span></div>`;
+  }
+  const imgs = p.images||[];
+  if(imgs.length===1) return `<div class="media single"><img src="${imgs[0]}" alt=""></div>`;
+  if(imgs.length===2) return `<div class="media grid2">${imgs.map(i=>`<img src="${i}" alt="">`).join('')}</div>`;
+  return `<div class="media grid3">${imgs.slice(0,9).map(i=>`<img src="${i}" alt="">`).join('')}</div>`;
+}
+function cardHtml(p){
+  return `<article class="card" data-id="${p.id||'v'}">
+    <div class="card-head">
+      ${avatarHtml(p)}
+      <div class="who">
+        <div class="name">${p.author}${p.verified?'<svg class="ic"><use href="#i-medal"/></svg>':''}</div>
+        <div class="time">${p.time}</div>
+      </div>
+      <button class="follow-btn" data-follow>关注</button>
+    </div>
+    ${p.content?`<p class="content">${p.content}</p>`:''}
+    ${p.tag?`<div class="tag">#${p.tag}</div>`:''}
+    ${mediaHtml(p)}
+    <div class="actions">
+      <button class="act" data-like><svg class="ic"><use href="#i-heart"/></svg><span>${p.likes}</span></button>
+      <button class="act"><svg class="ic"><use href="#i-chat"/></svg><span>${p.comments}</span></button>
+      <span class="act spacer"></span>
+      <button class="act" data-bookmark><svg class="ic"><use href="#i-bookmark"/></svg></button>
+      <button class="act"><svg class="ic"><use href="#i-share"/></svg></button>
+    </div>
+  </article>`;
+}
+function renderHome(tab){
+  document.getElementById('home-list').innerHTML = feeds[tab].map(cardHtml).join('');
+}
+renderHome('recommend');
+
+/* ── 数据：我的页网格 ── */
+const grids = {
+  works:[
+    {img:C('showgirl'),likes:'1.2k'},{img:C('lover'),likes:'856'},
+    {img:C('1989'),likes:'2.3k',video:true},{img:C('folklore'),likes:'642'},
+    {img:C('midnights'),likes:'1.8k'},{img:C('red'),likes:'998'},
+    {img:C('speak_now'),likes:'733'},{img:C('reputation'),likes:'1.1k'},
+    {img:C('evermore'),likes:'521'}],
+  fav:[
+    {img:C('ttpd'),likes:'320'},{img:C('fearless'),likes:'410'},
+    {img:C('taylor_swift'),likes:'288'},{img:C('1989_tv'),likes:'670'},
+    {img:C('speak_now_tv'),likes:'502'},{img:C('fearless_tv'),likes:'399'},
+    {img:C('midnights'),likes:'1.8k'},{img:C('showgirl'),likes:'1.2k'},
+    {img:C('red_tv'),likes:'760'}],
+  liked:[
+    {img:U('dfa9e10f-91b1-48fd-b36f-e8d26e5c9759'),likes:'12'},
+    {img:U('55a6ba2e-00ce-44b9-800d-ea0a32e8f01d'),likes:'2'},
+    {img:U('39333939-446c-43f2-81f0-2401a327830c'),likes:'6'},
+    {img:U('0b9830e6-ce6e-42a8-96ac-50b7716927fb'),likes:'1'},
+    {img:U('5303ac7b-4850-4c56-a9ab-ec608f4d16b7'),likes:'4'},
+    {img:U('918f5ad6-79c0-4887-9326-88f0d8921aad'),likes:'3'},
+    {img:U('060abfc4-6358-4fa4-a132-e06dbfcca86f'),likes:'4'},
+    {img:U('c3bdac01-5ecc-440a-8ce5-be118fd55d79'),likes:'7'},
+    {img:U('a29a666f-ab91-4957-a55c-cca845353120'),likes:'2'}]
+};
+function tileHtml(t){
+  return `<div class="tile">
+    <img src="${t.img}" alt="">
+    ${t.video?'<span class="vbadge"><svg class="ic"><use href="#i-play"/></svg></span>':''}
+    <span class="likes"><svg class="ic"><use href="#i-heart-fill"/></svg>${t.likes}</span>
+  </div>`;
+}
+function renderGrid(tab){
+  document.getElementById('pf-grid').innerHTML = grids[tab].map(tileHtml).join('');
+}
+renderGrid('works');
+
+/* Era 足迹 */
+document.getElementById('era-foot').innerHTML = [
+  {img:C('lover'),en:'Lover',cn:'2019'},
+  {img:C('1989'),en:'1989',cn:'2014'},
+  {img:C('showgirl'),en:'Showgirl',cn:'2025'}
+].map(e=>`<button class="era-chip" data-toast="原型演示：${e.en} Era 足迹">
+  <img src="${e.img}" alt=""><span style="min-width:0"><span class="en" style="display:block">${e.en}</span><span class="cn" style="display:block">${e.cn}</span></span>
+</button>`).join('');
+
+/* ── Toast ── */
+let toastTimer;
+function toast(msg){
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(()=>t.classList.remove('show'), 1800);
+}
+document.addEventListener('click', e=>{
+  const el = e.target.closest('[data-toast]');
+  if(el) toast(el.getAttribute('data-toast'));
+});
+
+/* ── 首页 Tab 切换 ── */
+document.getElementById('home-tabs').addEventListener('click', e=>{
+  const btn = e.target.closest('.tab'); if(!btn) return;
+  document.querySelectorAll('#home-tabs .tab').forEach(t=>t.classList.remove('active'));
+  btn.classList.add('active');
+  renderHome(btn.dataset.tab);
+  setNavActive(btn.dataset.tab==='following' ? 'following' : 'home');
+  document.getElementById('screen-home').scrollTop = 0;
+});
+
+/* ── 我的 Tab 切换 ── */
+document.getElementById('pf-tabs').addEventListener('click', e=>{
+  const btn = e.target.closest('.pf-tab'); if(!btn) return;
+  document.querySelectorAll('#pf-tabs .pf-tab').forEach(t=>t.classList.remove('active'));
+  btn.classList.add('active');
+  renderGrid(btn.dataset.tab);
+});
+
+/* ── 底部导航切换 ── */
+const app = document.getElementById('app');
+const screens = {home:document.getElementById('screen-home'), profile:document.getElementById('screen-profile')};
+function setNavActive(key){
+  document.querySelectorAll('#tabbar .nav-item').forEach(n=>n.classList.toggle('active', n.dataset.nav===key));
+}
+function goScreen(name, tab, navKey){
+  Object.entries(screens).forEach(([k,el])=>el.classList.toggle('active', k===name));
+  app.dataset.screen = name;
+  setNavActive(navKey || (name==='profile' ? 'profile' : 'home'));
+  if(name==='home' && tab){
+    const ht = document.querySelector(`#home-tabs .tab[data-tab="${tab}"]`);
+    if(ht){
+      document.querySelectorAll('#home-tabs .tab').forEach(t=>t.classList.remove('active'));
+      ht.classList.add('active');
+      renderHome(tab);
+    }
+  }
+  screens[name].scrollTop = 0;
+}
+document.getElementById('tabbar').addEventListener('click', e=>{
+  const item = e.target.closest('.nav-item'); if(!item) return;
+  goScreen(item.dataset.screen, item.dataset.tab, item.dataset.nav);
+});
+
+/* ── 卡片内交互：关注 / 点赞 / 收藏 / 进视频流 ── */
+document.getElementById('home-list').addEventListener('click', e=>{
+  const follow = e.target.closest('[data-follow]');
+  if(follow){
+    const on = follow.classList.toggle('followed');
+    follow.textContent = on ? '已关注' : '关注';
+    toast(on ? '已关注，更新会出现在「关注」Tab' : '已取消关注');
+    return;
+  }
+  const like = e.target.closest('[data-like]');
+  if(like){
+    const on = like.classList.toggle('liked');
+    const svg = like.querySelector('svg use');
+    svg.setAttribute('href', on ? '#i-heart-fill' : '#i-heart');
+    const span = like.querySelector('span');
+    span.textContent = (parseInt(span.textContent)||0) + (on?1:-1);
+    return;
+  }
+  const bm = e.target.closest('[data-bookmark]');
+  if(bm){
+    const on = bm.classList.toggle('bookmarked');
+    const svg = bm.querySelector('svg use');
+    svg.setAttribute('href', on ? '#i-heart-fill' : '#i-bookmark');
+    toast(on ? '已收藏到「我的 · 收藏」' : '已取消收藏');
+    return;
+  }
+  if(e.target.closest('[data-video]')) openFeed();
+});
+
+/* ── 沉浸视频流 ── */
+const feed = document.getElementById('feed');
+const feedMain = document.getElementById('feedMain');
+const feedBg = document.getElementById('feedBg');
+const playCenter = document.getElementById('playCenter');
+const heartBurst = document.getElementById('heartBurst');
+const VIDEO_URL = B + '/v/3bb426f8-7432-4846-83a6-4420367985a7.mp4';
+const POSTER_URL = U('de837c3c-4fd4-48b4-994b-321067898f01');
+feedMain.src = VIDEO_URL;
+feedMain.poster = POSTER_URL;
+feedBg.src = POSTER_URL;
+
+function openFeed(){
+  feed.classList.add('open');
+  app.dataset.screen = 'feed';
+  feedMain.play().catch(()=>{});
+  playCenter.classList.remove('show');
+}
+function closeFeed(){
+  feed.classList.remove('open');
+  feedMain.pause();
+  app.dataset.screen = 'home';
+}
+document.getElementById('feedBack').addEventListener('click', closeFeed);
+
+feedMain.addEventListener('click', e=>{
+  e.stopPropagation();
+  if(feedMain.paused){ feedMain.play(); playCenter.classList.remove('show'); }
+  else { feedMain.pause(); playCenter.classList.add('show'); }
+});
+feed.addEventListener('dblclick', e=>{
+  if(e.target.closest('.feed-rail,.feed-top,.feed-info')) return;
+  const r = feed.getBoundingClientRect();
+  heartBurst.style.left = (e.clientX - r.left - 45) + 'px';
+  heartBurst.style.top = (e.clientY - r.top - 45) + 'px';
+  heartBurst.classList.remove('go');
+  void heartBurst.offsetWidth;
+  heartBurst.classList.add('go');
+  const rl = document.getElementById('railLike');
+  if(!rl.classList.contains('liked')){
+    rl.classList.add('liked');
+    rl.querySelector('use').setAttribute('href','#i-heart-fill');
+    document.getElementById('railLikeN').textContent = '7';
+  }
+});
+document.getElementById('railLike').addEventListener('click', e=>{
+  e.stopPropagation();
+  const rl = e.currentTarget;
+  const on = rl.classList.toggle('liked');
+  rl.querySelector('use').setAttribute('href', on ? '#i-heart-fill' : '#i-heart');
+  document.getElementById('railLikeN').textContent = on ? '7' : '6';
+});
+
+/* ── 发布面板 ── */
+const sheet = document.getElementById('sheet');
+const sheetMask = document.getElementById('sheetMask');
+function openSheet(){ sheet.classList.add('open'); sheetMask.classList.add('open'); }
+function closeSheet(){ sheet.classList.remove('open'); sheetMask.classList.remove('open'); }
+document.getElementById('plusBtn').addEventListener('click', openSheet);
+sheetMask.addEventListener('click', closeSheet);
+document.getElementById('sheetImage').addEventListener('click', ()=>{ closeSheet(); toast('原型演示：发布图文页沿用现有设计'); });
+document.getElementById('sheetVideo').addEventListener('click', ()=>{ closeSheet(); setTimeout(openFeed, 250); });
+
+/* ── 关键屏声明：截图器只枚举这份清单 ── */
+window.__UI_CAPTURE__ = {
+  reset: async () => {
+    closeSheet();
+    closeFeed();
+    goScreen('home', 'recommend', 'home');
+    const wt = document.querySelector('#pf-tabs .pf-tab[data-tab="works"]');
+    if(wt && !wt.classList.contains('active')) wt.click();
+    await new Promise(r=>setTimeout(r, 120));
+  },
+  states: [
+    {id:'home',      label:'首页·推荐'},
+    {id:'following', label:'首页·关注', go:async()=>{ goScreen('home','following','following'); await new Promise(r=>setTimeout(r,150)); }},
+    {id:'video',     label:'首页·视频', go:async()=>{ goScreen('home','video','home'); await new Promise(r=>setTimeout(r,150)); }},
+    {id:'profile',   label:'我的·作品', go:async()=>{ goScreen('profile',null,'profile'); await new Promise(r=>setTimeout(r,150)); }},
+    {id:'fav',       label:'我的·收藏', go:async()=>{
+        goScreen('profile',null,'profile');
+        const b = document.querySelector('#pf-tabs .pf-tab[data-tab="fav"]'); if(b) b.click();
+        await new Promise(r=>setTimeout(r,150)); }},
+    {id:'feed',      label:'沉浸视频流', go:async()=>{ openFeed(); await new Promise(r=>setTimeout(r,900)); }},
+    {id:'sheet',     label:'发布面板', go:async()=>{ openSheet(); await new Promise(r=>setTimeout(r,350)); }}
+  ]
+};
+</script>
+</body>
+</html>
