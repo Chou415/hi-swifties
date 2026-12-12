@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
@@ -53,7 +54,8 @@ class _SplashPageState extends State<SplashPage> with TickerProviderStateMixin {
       vsync: this,
       duration: const Duration(milliseconds: _seqMs),
     );
-    _showBirthday = _inBirthdayWindow();
+    // Web 端不加载 3.2MB 生日视频：弱网/电信用户会卡在视频缓冲，直接走品牌段。
+    _showBirthday = !kIsWeb && _inBirthdayWindow();
     if (_showBirthday) {
       _initVideo();
     } else {
