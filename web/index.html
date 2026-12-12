@@ -39,7 +39,7 @@
   <link rel="manifest" href="manifest.json">
 
   <!-- 先把入口脚本排进下载队列，别等 bootstrap 解析完才发现要它 -->
-  <link rel="preload" href="main.dart.js" as="script">
+  <link rel="preload" href="main.dart.js?v=2938" as="script">
 
   <style>
     html, body {
@@ -94,14 +94,14 @@
     // 自己接管缓存：引擎与字体落盘，第二次打开不再重下 7 MB
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function () {
-        navigator.serviceWorker.register('sw.js?v=2936').catch(function () {});
+        navigator.serviceWorker.register('sw.js?v=2938').catch(function () {});
       });
       // 新 SW 接管的一刻，如果还停在启动页，自动重载一次（旧缓存卡住的 iPhOne 就靠这一步自愈）
       if ('serviceWorker' in navigator) {
         navigator.serviceWorker.addEventListener('controllerchange', function () {
           try {
-            if (sessionStorage.getItem('hs_cc_2936')) return;
-            sessionStorage.setItem('hs_cc_2936', '1');
+            if (sessionStorage.getItem('hs_cc_2938')) return;
+            sessionStorage.setItem('hs_cc_2938', '1');
             var boot = document.getElementById('boot');
             setTimeout(function () {
               var b2 = document.getElementById('boot');
@@ -194,8 +194,14 @@
             .then(function () { location.reload(); });
         };
 
+        var c = document.createElement('button');
+        c.textContent = '进轻量版';
+        c.style.cssText = 'padding:9px 18px;border:0;border-radius:999px;background:#FFF0F2;color:#B05A6E;font-size:14px;';
+        c.onclick = function () { location.href = '/lite/'; };
+
         row.appendChild(a);
         row.appendChild(b);
+        row.appendChild(c);
         box.appendChild(row);
         boot.appendChild(box);
       }
@@ -232,6 +238,13 @@
         if (done) return;
         var sub = document.querySelector('#boot .sub');
         if (sub) sub.textContent = '还在加载…网络慢会久一点';
+        if (document.getElementById('litehint')) return;
+        var hint = document.createElement('a');
+        hint.id = 'litehint';
+        hint.href = '/lite/';
+        hint.textContent = '网络慢？先进入轻量版';
+        hint.style.cssText = 'margin-top:10px;padding:8px 16px;border-radius:999px;background:#fff;color:#B05A6E;font-size:12px;text-decoration:none;box-shadow:0 4px 14px rgba(180,90,110,.12);';
+        document.getElementById('boot').appendChild(hint);
       }, 12000);
 
       // 25 秒还没首帧：给出可点的自救按钮 + 真实报错，别停在白屏

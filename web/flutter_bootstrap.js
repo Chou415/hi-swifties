@@ -7,7 +7,7 @@
     var bc = window._flutter && _flutter.buildConfig;
     if (bc && bc.builds) {
       bc.builds.forEach(function (b) {
-        if (b.mainJsPath === 'main.dart.js') b.mainJsPath = 'main.dart.js?v=2936';
+        if (b.mainJsPath === 'main.dart.js') b.mainJsPath = 'main.dart.js?v=2938';
       });
     }
   } catch (e) {}

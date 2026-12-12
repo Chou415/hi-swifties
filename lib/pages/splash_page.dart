@@ -39,6 +39,9 @@ class _SplashPageState extends State<SplashPage> with TickerProviderStateMixin {
   late final bool _showBirthday;
   bool _brandStarted = false;
 
+  /// 视频兜底计时器：网络慢/解码卡住时，不能让用户无限停在开屏。
+  Timer? _videoGuard;
+
   @override
   void initState() {
     super.initState();
@@ -65,6 +68,8 @@ class _SplashPageState extends State<SplashPage> with TickerProviderStateMixin {
   }
 
   Future<void> _initVideo() async {
+    // 7.2s 的生日视频在弱网下可能一直缓冲；最多等 8s，无论播到哪都进品牌段。
+    _videoGuard = Timer(const Duration(seconds: 8), _goBrand);
     final c = VideoPlayerController.asset('assets/opening/birthday-opening.mp4');
     _video = c;
     try {
@@ -105,6 +110,7 @@ class _SplashPageState extends State<SplashPage> with TickerProviderStateMixin {
   void _goBrand() {
     if (_brandStarted) return;
     _brandStarted = true;
+    _videoGuard?.cancel();
     _video?.pause();
     if (!mounted) return;
     setState(() {});
@@ -132,6 +138,7 @@ class _SplashPageState extends State<SplashPage> with TickerProviderStateMixin {
 
   @override
   void dispose() {
+    _videoGuard?.cancel();
     _video?.removeListener(_onVideoTick);
     _video?.dispose();
     _wave.dispose();
