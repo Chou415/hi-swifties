@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import '../data/album_data.dart';
+import '../data/honors_api.dart';
 import '../main.dart';
 import '../models/album.dart';
 import '../models/post.dart';
@@ -15,6 +16,7 @@ import '../widgets/app_image.dart';
 import '../widgets/ui_kit.dart';
 import 'album_detail_page.dart';
 import 'album_museum_page.dart';
+import 'honors_page.dart';
 import 'auth_page.dart';
 import 'compose_post_page.dart';
 import 'compose_story_page.dart';
@@ -96,7 +98,9 @@ class _HomePageState extends State<HomePage> {
             _header(context, _myAvatar(user.avatarPath, provider)),
             const SizedBox(height: 14),
             _stories(),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
+            _honorsStrip(context),
+            const SizedBox(height: 14),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: SegmentedPill(
@@ -141,6 +145,92 @@ class _HomePageState extends State<HomePage> {
                     )),
                   ),
           ],
+        ),
+      ),
+    );
+  }
+
+
+  /// 首页荣誉纪念日入口：今天是什么日子、生日倒计时，点进荣誉馆看完整内容
+  Widget _honorsStrip(BuildContext context) {
+    final info = HonorLocal.build();
+    final b = info.birthday;
+    final today = info.todayItems.isNotEmpty ? info.todayItems.first : null;
+    final next = info.upcoming.isEmpty ? null : info.upcoming.first;
+
+    final String main;
+    if (b.isToday) {
+      main = 'Taylor ${b.turningAge} 岁生日快乐';
+    } else if (today != null) {
+      main = '今天 ·《${today.title}》第 ${info.today.year - today.date.year} 周年';
+    } else if (b.daysUntil <= 3) {
+      main = b.daysUntil == 1 ? '明天是 Taylor 的 ${b.turningAge} 岁生日' : '还有 ${b.daysUntil} 天到 Taylor 生日';
+    } else {
+      main = '距 Taylor ${b.turningAge} 岁生日还有 ${b.daysUntil} 天';
+    }
+    final sub = today != null
+        ? '点开看荣誉墙、专辑纪念日与本周榜单'
+        : (b.daysUntil <= 3
+            ? '荣誉 · 纪念日 · 榜单 · 鸣谢'
+            : (next == null ? '荣誉 · 纪念日 · 榜单 · 鸣谢' : '下一个纪念日：《${next.title}》${next.daysUntil} 天后'));
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: GestureDetector(
+        onTap: () => _push(const HonorsPage()),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(14, 13, 12, 13),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xFFFFF1E6), Color(0xFFFCEBEF)],
+            ),
+            border: Border.all(color: const Color(0x33D4A373)),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [Color(0xFFF3D3A2), Color(0xFFD4A373)],
+                  ),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Icon(Icons.emoji_events_outlined, color: Colors.white, size: 20),
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      main,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF6B4A3A),
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      sub,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 11.5, color: Color(0xFF9A7A6A)),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 6),
+              const Icon(Icons.arrow_forward_ios_rounded, size: 14, color: Color(0xFFB08A72)),
+            ],
+          ),
         ),
       ),
     );

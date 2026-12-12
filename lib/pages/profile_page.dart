@@ -28,6 +28,7 @@ import 'change_password_page.dart';
 import 'compose_post_page.dart';
 import 'edit_profile_page.dart';
 import 'faq_page.dart';
+import 'honors_page.dart';
 import '../config/pay_feature.dart';
 import 'membership_page.dart';
 import 'find_user_page.dart';
@@ -1132,6 +1133,12 @@ class _ProfileDrawerState extends State<_ProfileDrawer> {
                             title: '修改密码',
                             trailing: '安全设置',
                             onTap: () => _go(const ChangePasswordPage()),
+                          ),
+                          _Entry(
+                            icon: Icons.emoji_events_outlined,
+                            title: '荣誉纪念日',
+                            trailing: '生日 · 周年 · 榜单',
+                            onTap: () => _go(const HonorsPage()),
                           ),
                           _Entry(
                             icon: Icons.help_outline_rounded,

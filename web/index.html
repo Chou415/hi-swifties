@@ -94,8 +94,22 @@
     // 自己接管缓存：引擎与字体落盘，第二次打开不再重下 7 MB
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function () {
-        navigator.serviceWorker.register('sw.js').catch(function () {});
+        navigator.serviceWorker.register('sw.js?v=2935').catch(function () {});
       });
+      // 新 SW 接管的一刻，如果还停在启动页，自动重载一次（旧缓存卡住的 iPhOne 就靠这一步自愈）
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.addEventListener('controllerchange', function () {
+          try {
+            if (sessionStorage.getItem('hs_cc_2935')) return;
+            sessionStorage.setItem('hs_cc_2935', '1');
+            var boot = document.getElementById('boot');
+            setTimeout(function () {
+              var b2 = document.getElementById('boot');
+              if (b2 && !b2.classList.contains('hide')) location.reload();
+            }, 6000);
+          } catch (e) {}
+        });
+      }
     }
   </script>
   <script>
@@ -186,6 +200,34 @@
         boot.appendChild(box);
       }
 
+      // ?fresh=1：彻底重置本机缓存后再回到首页（给卡在旧缓存上的 iOS 用户用）
+      try {
+        if (/[?&]fresh=1/.test(location.search)) {
+          var subF = document.querySelector('#boot .sub');
+          if (subF) subF.textContent = '正在清理旧缓存…';
+          Promise.resolve()
+            .then(function () {
+              if ('serviceWorker' in navigator) {
+                return navigator.serviceWorker.getRegistrations().then(function (rs) {
+                  return Promise.all(rs.map(function (r) { return r.unregister(); }));
+                });
+              }
+            })
+            .then(function () {
+              if (window.caches && caches.keys) {
+                return caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); });
+              }
+            })
+            .catch(function () {})
+            .then(function () {
+              history.replaceState(null, '', location.pathname);
+              location.reload();
+            });
+          done = true;
+          return;
+        }
+      } catch (e) {}
+
       setTimeout(function () {
         if (done) return;
         var sub = document.querySelector('#boot .sub');
@@ -197,8 +239,8 @@
         if (done) return;
         var errs = (window.__bootErrors || []).filter(Boolean).slice(-3).join(' / ');
         var online = navigator.onLine === false ? '设备当前没有网络。' : '';
-        panel('网页版还没加载出来', online + (errs ? '报错：' + errs : '多半卡在下载或缓存上，先清缓存重试。'));
-      }, 25000);
+        panel('网页版还没加载出来', online + (errs ? '报错：' + errs : '多半卡在旧缓存上，点「清缓存重试」；还是不行就多等一会儿，包体较大。'));
+      }, 40000);
     })();
   </script>
 </body>

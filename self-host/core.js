@@ -379,6 +379,8 @@ const EMPTY = {
   surveys: [],
   // 私信：{ id, from, to, text, createdAt, read }
   dms: [],
+  // 鸣谢名单：{ id, name, role, note, tier, hidden, createdAt }
+  supporters: [],
 };
 
 // ——— 分片二进制缓存：base64 → bytes 只解一次，播放时不再重复付出解码开销 ———
@@ -1486,6 +1488,145 @@ async function route(req) {
   if (route === "/api/news" && req.method === "GET") {
     return json(200, { items: db.news.slice(0, Number(url.searchParams.get("limit") || 50)) });
   }
+
+  // ——— 荣誉纪念日 / 音乐榜单 / 鸣谢 ———
+  // 纪念日数据放在服务端，改日期或加内容不用重新发版。
+  const HONOR_ALBUMS = [
+    { id: "debut", title: "Taylor Swift", zh: "同名首专", date: "2006-10-24", kind: "original" },
+    { id: "fearless", title: "Fearless", zh: "无畏", date: "2008-11-11", kind: "original" },
+    { id: "speak-now", title: "Speak Now", zh: "爱的告白", date: "2010-10-25", kind: "original" },
+    { id: "red", title: "Red", zh: "红", date: "2012-10-22", kind: "original" },
+    { id: "1989", title: "1989", zh: "1989", date: "2014-10-27", kind: "original" },
+    { id: "reputation", title: "reputation", zh: "声誉", date: "2017-11-10", kind: "original" },
+    { id: "lover", title: "Lover", zh: "恋人", date: "2019-08-23", kind: "original" },
+    { id: "folklore", title: "folklore", zh: "民间传说", date: "2020-07-24", kind: "original" },
+    { id: "evermore", title: "evermore", zh: "永恒", date: "2020-12-11", kind: "original" },
+    { id: "midnights", title: "Midnights", zh: "午夜", date: "2022-10-21", kind: "original" },
+    { id: "ttpd", title: "The Tortured Poets Department", zh: "苦难诗人部", date: "2024-04-19", kind: "original" },
+    { id: "showgirl", title: "The Life of a Showgirl", zh: "歌舞女郎的一生", date: "2025-10-03", kind: "original" },
+    { id: "fearless-tv", title: "Fearless (Taylor's Version)", zh: "无畏（重录版）", date: "2021-04-09", kind: "taylorVersion" },
+    { id: "red-tv", title: "Red (Taylor's Version)", zh: "红（重录版）", date: "2021-11-12", kind: "taylorVersion" },
+    { id: "speak-now-tv", title: "Speak Now (Taylor's Version)", zh: "爱的告白（重录版）", date: "2023-07-07", kind: "taylorVersion" },
+    { id: "1989-tv", title: "1989 (Taylor's Version)", zh: "1989（重录版）", date: "2023-10-27", kind: "taylorVersion" },
+  ];
+  const HONOR_DEBUT = { date: "2006-06-19", title: "出道日", note: "首支单曲 Tim McGraw 发行" };
+  const HONOR_BIRTHDAY = { date: "1989-12-13", name: "Taylor Swift", nameZh: "泰勒·斯威夫特" };
+  const HONOR_ACHIEVEMENTS = [
+    { key: "grammy", label: "格莱美", value: "14 座", note: "63 次提名；年度专辑 4 次，史上唯一四封" },
+    { key: "aoty", label: "年度专辑", value: "4 座", note: "Fearless / 1989 / folklore / Midnights" },
+    { key: "ama", label: "全美音乐奖", value: "40 座", note: "史上获奖最多的艺人" },
+    { key: "bbma", label: "公告牌音乐奖", value: "49 座", note: "史上获奖最多的艺人" },
+    { key: "vma", label: "MTV 录影带大奖", value: "30 座", note: "年度录影带 5 次，史上最多" },
+    { key: "ifpi", label: "IFPI 全球唱片艺人", value: "5 次", note: "年度全球唱片艺人获奖次数最多" },
+    { key: "eras", label: "The Eras Tour", value: "149 场", note: "跨 5 大洲，票房约 20.8 亿美元，史上最高" },
+    { key: "20y", label: "出道二十周年", value: "2006 – 2026", note: "从 Tim McGraw 到 The Life of a Showgirl" },
+  ];
+  const DEFAULT_SUPPORTERS = [
+    { id: "taylorx", name: "TaylorX", role: "官方代购 · 拼团支持", note: "正版专辑拼团直邮，团长独立经营，长期补贴拼团运费", tier: "gold", createdAt: "2026-01-01T00:00:00.000Z" },
+    { id: "all-swifties", name: "全体 Swifties", role: "内容 · 内测 · 反馈", note: "投稿、纠错、陪着这个站一点点长大的人", tier: "gold", createdAt: "2026-01-01T00:00:00.000Z" },
+  ];
+
+  // 服务器时间按北京时间算「今天」，避免跨时区把纪念日算错一天
+  function honorToday() {
+    const d = new Date(Date.now() + 8 * 3600 * 1000);
+    return { y: d.getUTCFullYear(), m: d.getUTCMonth() + 1, day: d.getUTCDate() };
+  }
+  function honorDayNumber(y, m, d) {
+    return Date.UTC(y, m - 1, d) / 86400000;
+  }
+  function honorDaysUntil(month, day) {
+    const t = honorToday();
+    const todayN = honorDayNumber(t.y, t.m, t.day);
+    let n = honorDayNumber(t.y, month, day);
+    if (n < todayN) n = honorDayNumber(t.y + 1, month, day);
+    return Math.round(n - todayN);
+  }
+  function honorPayload() {
+    const t = honorToday();
+    const todayMD = `${String(t.m).padStart(2, "0")}-${String(t.day).padStart(2, "0")}`;
+    const items = HONOR_ALBUMS.map((a) => {
+      const [, m, d] = a.date.split("-").map(Number);
+      const daysUntil = honorDaysUntil(m, d);
+      return { ...a, month: m, day: d, daysUntil };
+    });
+    const debutMD = HONOR_DEBUT.date.slice(5);
+    const birthdayMD = HONOR_BIRTHDAY.date.slice(5);
+    const today = items.filter((a) => `${String(a.month).padStart(2, "0")}-${String(a.day).padStart(2, "0")}` === todayMD);
+    if (todayMD === debutMD) today.push({ id: "debut-day", title: "出道日", zh: "Debut Day", date: HONOR_DEBUT.date, kind: "debut", daysUntil: 0, month: 6, day: 19 });
+    if (todayMD === birthdayMD) today.push({ id: "birthday", title: "Taylor 生日", zh: "Birthday", date: HONOR_BIRTHDAY.date, kind: "birthday", daysUntil: 0, month: 12, day: 13 });
+    // 「最近的纪念日」不设 45 天上限：专辑都集中在 4/7/8/10/11 月，
+    // 12 月往往一个都不在窗口内，限死会得到空列表。
+    const upcoming = items
+      .filter((a) => a.daysUntil > 0)
+      .sort((a, b) => a.daysUntil - b.daysUntil)
+      .slice(0, 6);
+    const birthdayDays = honorDaysUntil(12, 13);
+    const birthdayYear = t.y + (birthdayDays === 0 ? 0 : 0) + (honorDayNumber(t.y, 12, 13) < honorDayNumber(t.y, t.m, t.day) ? 1 : 0);
+    return {
+      today: { date: `${t.y}-${todayMD}`, items: today },
+      birthday: {
+        date: HONOR_BIRTHDAY.date,
+        daysUntil: birthdayDays,
+        turningAge: birthdayYear - 1989,
+        isToday: birthdayDays === 0,
+      },
+      debut: {
+        date: HONOR_DEBUT.date,
+        daysUntil: honorDaysUntil(6, 19),
+        yearsSince: t.y - 2006,
+      },
+      upcoming,
+      albums: items,
+      achievements: HONOR_ACHIEVEMENTS,
+      updatedAt: new Date().toISOString(),
+    };
+  }
+
+  // 榜单：转发博物馆周榜，缓存 10 分钟，博物馆挂了就返回上次缓存
+  let chartCache = { at: 0, payload: null, source: "museum.hiswifties.cn" };
+  async function loadChart() {
+    if (chartCache.payload && Date.now() - chartCache.at < 600000) return chartCache.payload;
+    try {
+      const res = await fetch("https://museum.hiswifties.cn/api/chart.json", { headers: { accept: "application/json" } });
+      if (res.ok) {
+        const data = await res.json();
+        if (data && Array.isArray(data.entries) && data.entries.length) {
+          chartCache = { at: Date.now(), payload: data, source: "museum.hiswifties.cn" };
+          return data;
+        }
+      }
+    } catch (e) {
+      console.error("[chart] 拉取博物馆周榜失败", e && e.message);
+    }
+    if (chartCache.payload) return chartCache.payload;
+    return null;
+  }
+
+  if (route === "/api/honors" && req.method === "GET") {
+    return json(200, honorPayload());
+  }
+
+  if (route === "/api/chart" && req.method === "GET") {
+    const data = await loadChart();
+    if (!data) return json(502, { message: "榜单暂时拿不到，稍后再试" });
+    return json(200, { ...data, proxiedAt: new Date().toISOString() });
+  }
+
+  if (route === "/api/supporters" && req.method === "GET") {
+    if (!Array.isArray(db.supporters) || db.supporters.length === 0) {
+      db.supporters = DEFAULT_SUPPORTERS.map((x) => ({ ...x }));
+      await saveDb();
+    }
+    const list = db.supporters.filter((x) => !x.hidden).map((x) => ({
+      id: x.id,
+      name: x.name,
+      role: x.role || "",
+      note: x.note || "",
+      tier: x.tier || "normal",
+    }));
+    return json(200, { items: list, updatedAt: new Date().toISOString() });
+  }
+
   if (route === "/api/news" && req.method === "POST") {
     const body = await readBody(req);
     const item = Object.assign({ id: uid(), createdAt: new Date().toISOString() }, body);
@@ -2167,7 +2308,45 @@ async function route(req) {
       return json(403, { message: "无权访问" });
     }
 
-    if (route === "/admin/overview" && req.method === "GET") {
+  
+  // 鸣谢名单维护：加人、隐藏、恢复（站长 key）
+  if (route === "/admin/supporters" && req.method === "GET") {
+    const adminKey = String(req.headers.get("x-survey-key") || url.searchParams.get("key") || "");
+    if (adminKey !== SURVEY_KEY) return json(403, { message: "无权操作" });
+    return json(200, { items: Array.isArray(db.supporters) ? db.supporters : [] });
+  }
+  if (route === "/admin/supporter/add" && req.method === "POST") {
+    const adminKey = String(req.headers.get("x-survey-key") || url.searchParams.get("key") || "");
+    if (adminKey !== SURVEY_KEY) return json(403, { message: "无权操作" });
+    const body = await readBody(req);
+    const name = String(body.name || "").trim();
+    if (!name) return json(400, { message: "请填写名字" });
+    if (!Array.isArray(db.supporters)) db.supporters = [];
+    const item = {
+      id: uid(),
+      name,
+      role: String(body.role || "").trim(),
+      note: String(body.note || "").trim(),
+      tier: String(body.tier || "normal"),
+      hidden: false,
+      createdAt: new Date().toISOString(),
+    };
+    db.supporters.push(item);
+    await saveDb();
+    return json(200, item);
+  }
+  if (route === "/admin/supporter/toggle" && req.method === "POST") {
+    const adminKey = String(req.headers.get("x-survey-key") || url.searchParams.get("key") || "");
+    if (adminKey !== SURVEY_KEY) return json(403, { message: "无权操作" });
+    const body = await readBody(req);
+    const item = (db.supporters || []).find((x) => x.id === String(body.id || ""));
+    if (!item) return json(404, { message: "没有这个人" });
+    item.hidden = body.hidden === undefined ? !item.hidden : Boolean(body.hidden);
+    await saveDb();
+    return json(200, item);
+  }
+
+  if (route === "/admin/overview" && req.method === "GET") {
       const pendingCreators = db.users.filter((u) => u.creatorStatus === "pending").length;
       const recent = (arr, n) => (arr || []).slice(-n).reverse();
       return json(200, {

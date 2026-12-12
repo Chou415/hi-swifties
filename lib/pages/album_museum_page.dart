@@ -11,6 +11,8 @@ import 'album_detail_page.dart';
 import 'compose_album_page.dart';
 import 'search_page.dart';
 import 'lover_house_page.dart';
+import 'honors_page.dart';
+import 'chart_page.dart';
 
 /// 专辑博物馆 · 专辑时间轴（含用户投稿的专辑数据）
 class AlbumMuseumPage extends StatefulWidget {
@@ -167,6 +169,35 @@ class _AlbumMuseumPageState extends State<AlbumMuseumPage> {
               ),
             ),
             const SizedBox(height: AppSpacing.gapCard),
+            // 荣誉纪念日 + 榜单：博物馆的两个常设展厅
+            Row(
+              children: [
+                Expanded(
+                  child: _MuseumShortcut(
+                    icon: Icons.emoji_events_outlined,
+                    title: '荣誉纪念日',
+                    subtitle: '生日 · 周年 · 荣誉墙',
+                    color: const Color(0xFFD4A373),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const HonorsPage()),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _MuseumShortcut(
+                    icon: Icons.bar_chart_rounded,
+                    title: '音乐榜单',
+                    subtitle: '每周单曲 TOP 15',
+                    color: AppColors.primary,
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const ChartPage()),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.gapCard),
             // 板块标题 + 投稿入口
             Row(
               children: [
@@ -291,3 +322,52 @@ class _AlbumTimelineCard extends StatelessWidget {
     );
   }
 }
+
+class _MuseumShortcut extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final Color color;
+  final VoidCallback onTap;
+
+  const _MuseumShortcut({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.color,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(13),
+        decoration: BoxDecoration(
+          color: AppColors.card(context),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: color.withValues(alpha: 0.22)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, color: color, size: 22),
+            const SizedBox(height: 10),
+            Text(
+              title,
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: Theme.of(context).colorScheme.onSurface,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(subtitle, style: AppTextStyles.captionStyle(context).copyWith(fontSize: 11)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
