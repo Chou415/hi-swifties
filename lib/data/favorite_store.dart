@@ -14,6 +14,22 @@ class FavoriteStore extends ChangeNotifier {
 
   bool get isLoaded => _loaded;
 
+  /// 收藏变化后回调（用于账号云同步）
+  VoidCallback? onChanged;
+
+  List<String> get ids => _favoriteIds.toList();
+
+  /// 用云端收藏补齐本机（并集）
+  Future<void> applyCloud(List<String> remoteIds) async {
+    var dirty = false;
+    for (final id in remoteIds) {
+      if (AlbumData.byId(id) != null && _favoriteIds.add(id)) dirty = true;
+    }
+    if (!dirty) return;
+    await _persist();
+    notifyListeners();
+  }
+
   /// 启动时从本地读取收藏 id
   Future<void> load() async {
     final prefs = await SharedPreferences.getInstance();
@@ -44,6 +60,7 @@ class FavoriteStore extends ChangeNotifier {
     }
     await _persist();
     notifyListeners();
+    onChanged?.call();
   }
 
   /// 收藏的专辑列表
@@ -57,6 +74,7 @@ class FavoriteStore extends ChangeNotifier {
     _favoriteIds.clear();
     await _persist();
     notifyListeners();
+    onChanged?.call();
   }
 
   Future<void> _persist() async {

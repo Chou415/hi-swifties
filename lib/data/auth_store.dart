@@ -56,6 +56,9 @@ class AuthStore extends ChangeNotifier {
   /// 后端登录下发的 token
   String? get token => _token;
 
+  /// 云同步用的远端服务（登录后才可用）
+  AuthRemoteService? get remoteService => _remote;
+
   /// 后端返回的当前用户；离线模式为 null
   AuthUser? get remoteUser => _remoteUser;
 

@@ -757,6 +757,40 @@ async function route(req) {
     return json(200, { ok: true, email: user.email });
   }
 
+  // ——— 账号云同步：积分/签到/收藏（换机、重装、清缓存后能还原） ———
+  if (route === "/api/user/data" && req.method === "GET") {
+    const user = currentUser(req);
+    if (!user) return json(401, { message: "登录已过期" });
+    return json(200, { data: user.data || null });
+  }
+
+  if (route === "/api/user/data" && req.method === "POST") {
+    const user = currentUser(req);
+    if (!user) return json(401, { message: "请先登录" });
+    const body = await readBody(req);
+    const prev = user.data || {};
+    const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+    const points = Math.max(num(prev.points), num(body.points));
+    const totalViews = Math.max(num(prev.totalViews), num(body.totalViews));
+    const signDates = [...new Set([...(prev.signDates || []), ...(Array.isArray(body.signDates) ? body.signDates : [])].map(String))].slice(-400);
+    const favoriteAlbums = [...new Set([...(prev.favoriteAlbums || []), ...(Array.isArray(body.favoriteAlbums) ? body.favoriteAlbums : [])].map(String))].slice(0, 200);
+    const keyOf = (l) => `${l && l.time}|${l && l.reason}|${l && l.delta}`;
+    const seen = new Set();
+    const logs = [];
+    for (const l of [...(Array.isArray(body.logs) ? body.logs : []), ...(prev.logs || [])]) {
+      if (!l || typeof l !== "object") continue;
+      const k = keyOf(l);
+      if (seen.has(k)) continue;
+      seen.add(k);
+      logs.push({ reason: String(l.reason || ""), delta: num(l.delta), time: String(l.time || "") });
+      if (logs.length >= 60) break;
+    }
+    const lastSignDate = String(body.lastSignDate || "") > String(prev.lastSignDate || "") ? String(body.lastSignDate || "") : String(prev.lastSignDate || "");
+    user.data = { points, totalViews, signDates, favoriteAlbums, logs, lastSignDate, updatedAt: new Date().toISOString() };
+    await saveDb();
+    return json(200, { ok: true, data: user.data });
+  }
+
   if (route === "/auth/me" && req.method === "GET") {
     const user = currentUser(req);
     if (!user) return json(401, { message: "登录已过期" });

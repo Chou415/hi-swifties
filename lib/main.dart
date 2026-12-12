@@ -14,6 +14,7 @@ import 'data/story_store.dart';
 import 'data/track_store.dart';
 import 'data/user_album_store.dart';
 import 'data/user_store.dart';
+import 'data/user_sync.dart';
 import 'data/video_store.dart';
 import 'pages/auth_page.dart';
 import 'pages/community_page.dart';
@@ -142,6 +143,10 @@ class _BootstrapGateState extends State<BootstrapGate> {
       await _load('评论', comments.load);
       await _load('资讯', news.load);
       await _load('用户', user.load);
+
+      // 账号云同步：积分/签到/收藏跟着账号走，换机、重装、清缓存都能还原
+      UserSync.bind(auth: auth, user: user, favorites: store);
+      await _load('云同步', UserSync.pullMerge);
 
       final remoteUser = auth.remoteUser;
       if (remoteUser != null) {

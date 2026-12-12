@@ -262,6 +262,29 @@ class AuthRemoteService {
     }
   }
 
+  /// 拉取账号云同步数据（积分/签到/收藏）；未上传过返回 null
+  Future<Map<String, dynamic>?> fetchUserData() => _guard(() async {
+        final res = await _client
+            .get(ApiConfig.url('/api/user/data'), headers: _headers())
+            .timeout(_timeout);
+        if (res.statusCode >= 400) _throwFor(res);
+        final data = _decode(res);
+        final raw = data['data'];
+        return raw is Map<String, dynamic> ? raw : null;
+      });
+
+  /// 上传账号云同步数据（服务端做并集合并）
+  Future<void> pushUserData(Map<String, dynamic> payload) => _guard(() async {
+        final res = await _client
+            .post(
+              ApiConfig.url('/api/user/data'),
+              headers: _headers(),
+              body: jsonEncode(payload),
+            )
+            .timeout(_timeout);
+        if (res.statusCode >= 400) _throwFor(res);
+      });
+
   /// 注册：邮箱、昵称、密码；成功后保存 token 并返回用户。
   /// [inviteCode] 为内测邀请码，一码一人，服务端校验后即作废。
   Future<AuthUser> register({

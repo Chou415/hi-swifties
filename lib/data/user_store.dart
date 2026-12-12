@@ -53,6 +53,68 @@ class UserStore extends ChangeNotifier {
   final List<PointLog> logs = [];
   final List<String> signDates = [];
 
+  /// 数据落盘后回调（用于账号云同步）
+  VoidCallback? onChanged;
+
+  Map<String, dynamic> cloudSnapshot() => {
+        'points': points,
+        'totalViews': totalViews,
+        'signDates': signDates,
+        'lastSignDate': lastSignDate,
+        'logs': logs.map((e) => e.toJson()).toList(),
+      };
+
+  /// 用云端数据补齐本机（取更大值 / 并集，不覆盖已有的更多数据）
+  Future<void> applyCloud(Map<String, dynamic> data) async {
+    final remotePoints = (data['points'] as num?)?.toInt() ?? 0;
+    final remoteViews = (data['totalViews'] as num?)?.toInt() ?? 0;
+    final remoteSigns = (data['signDates'] as List?)?.map((e) => e.toString()).toList() ?? const <String>[];
+    final remoteLast = data['lastSignDate']?.toString() ?? '';
+    final remoteLogs = (data['logs'] as List?)
+            ?.whereType<Map>()
+            .map((e) => PointLog.fromJson(Map<String, dynamic>.from(e)))
+            .toList() ??
+        const <PointLog>[];
+    var dirty = false;
+    if (remotePoints > points) {
+      points = remotePoints;
+      dirty = true;
+    }
+    if (remoteViews > totalViews) {
+      totalViews = remoteViews;
+      dirty = true;
+    }
+    for (final d in remoteSigns) {
+      if (!signDates.contains(d)) {
+        signDates.add(d);
+        dirty = true;
+      }
+    }
+    if (remoteLast.compareTo(lastSignDate) > 0) {
+      lastSignDate = remoteLast;
+      dirty = true;
+    }
+    final keys = logs.map((e) => '${e.time}|${e.reason}|${e.delta}').toSet();
+    for (final l in remoteLogs) {
+      final k = '${l.time}|${l.reason}|${l.delta}';
+      if (!keys.contains(k)) {
+        logs.add(l);
+        keys.add(k);
+        dirty = true;
+      }
+    }
+    logs.sort((a, b) => b.time.compareTo(a.time));
+    if (logs.length > 60) logs.removeRange(60, logs.length);
+    if (!dirty) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_kPoints, points);
+    await prefs.setInt(_kTotalViews, totalViews);
+    await prefs.setString(_kSignDate, lastSignDate);
+    await prefs.setStringList(_kSignDates, signDates);
+    await prefs.setString(_kLogs, Uri.encodeComponent(jsonEncode(logs.map((e) => e.toJson()).toList())));
+    notifyListeners();
+  }
+
   /// 等级：按积分区间划分
   String get levelName {
     if (points >= 1000) return '传奇 Swiftie';
@@ -230,6 +292,7 @@ class UserStore extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_kSignDate, lastSignDate);
     await prefs.setStringList(_kSignDates, signDates);
+    onChanged?.call();
     return true;
   }
 
@@ -255,6 +318,7 @@ class UserStore extends ChangeNotifier {
       Uri.encodeComponent(jsonEncode(logs.map((e) => e.toJson()).toList())),
     );
     notifyListeners();
+    onChanged?.call();
   }
 
   /// 记录一次专辑浏览（用于流量面板）
