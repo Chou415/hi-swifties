@@ -3075,6 +3075,12 @@ async function route(req) {
     return json(200, { ok: true, weekKey });
   }
 
+  const GUESS_ERA_LABEL = {
+    debut: "Debut", fearless: "Fearless", speak_now: "Speak Now", red: "Red",
+    "1989": "1989", reputation: "reputation", lover: "Lover", folklore: "folklore",
+    evermore: "evermore", midnights: "Midnights", ttpd: "TTPD", showgirl: "Showgirl",
+  };
+
   if (route === "/api/guess/leaderboard" && req.method === "GET") {
     const period = url.searchParams.get("period") === "all" ? "all" : "week";
     const weekKey = guessWeekKey();
@@ -3086,7 +3092,7 @@ async function route(req) {
     const user = currentUser(req);
     const rows = sorted.slice(0, 30).map((x, i) => ({
       rank: i + 1, name: x.name, avatar: x.avatar, level: x.level,
-      correct: x.correct, timeSec: x.timeSec, era: x.era, me: false,
+      correct: x.correct, timeSec: x.timeSec, era: GUESS_ERA_LABEL[x.era] || x.era, me: false,
     }));
     let me = null;
     if (user) {
@@ -3094,7 +3100,7 @@ async function route(req) {
       if (idx >= 0) {
         const x = sorted[idx];
         me = { rank: idx + 1, name: x.name, avatar: x.avatar, level: x.level,
-          correct: x.correct, timeSec: x.timeSec, era: x.era, me: true };
+          correct: x.correct, timeSec: x.timeSec, era: GUESS_ERA_LABEL[x.era] || x.era, me: true };
       }
     }
     return json(200, { period, weekKey, rows, me });
