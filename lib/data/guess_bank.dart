@@ -57,6 +57,72 @@ class GuessEra {
 
   List<GuessSong> songsOf(GuessStage stage) =>
       songs.where((s) => s.stage == stage).toList();
+
+  /// 每个 Era 专属的封面、符号和一句气质标签。
+  String get coverAsset => switch (id) {
+        'debut' => 'assets/covers/taylor_swift.jpg',
+        'fearless' => 'assets/covers/fearless.jpg',
+        'speak_now' => 'assets/covers/speak_now.jpg',
+        'red' => 'assets/covers/red.jpg',
+        '1989' => 'assets/covers/1989.jpg',
+        'reputation' => 'assets/covers/reputation.jpg',
+        'lover' => 'assets/covers/lover.jpg',
+        'folklore' => 'assets/covers/folklore.jpg',
+        'evermore' => 'assets/covers/evermore.jpg',
+        'midnights' => 'assets/covers/midnights.jpg',
+        'ttpd' => 'assets/covers/ttpd.jpg',
+        'showgirl' => 'assets/covers/showgirl.jpg',
+        _ => 'assets/covers/taylor_swift.jpg',
+      };
+
+  IconData get motif => switch (id) {
+        'debut' => Icons.music_note_rounded,
+        'fearless' => Icons.auto_awesome_rounded,
+        'speak_now' => Icons.local_florist_rounded,
+        'red' => Icons.favorite_rounded,
+        '1989' => Icons.camera_alt_rounded,
+        'reputation' => Icons.bolt_rounded,
+        'lover' => Icons.home_rounded,
+        'folklore' => Icons.park_rounded,
+        'evermore' => Icons.nightlight_round,
+        'midnights' => Icons.bedtime_rounded,
+        'ttpd' => Icons.edit_note_rounded,
+        'showgirl' => Icons.theater_comedy_rounded,
+        _ => Icons.music_note_rounded,
+      };
+
+  /// 每个 Era 的三个代表元素（来自粉丝圈共识的视觉符号）。
+  List<String> get elements => switch (id) {
+        'debut' => const ['吉他', '牛仔靴', '13'],
+        'fearless' => const ['金色', '星光', '13'],
+        'speak_now' => const ['紫裙', '城堡', '亲笔'],
+        'red' => const ['围巾', '秋叶', '红唇'],
+        '1989' => const ['拍立得', '海鸥', '纸飞机'],
+        'reputation' => const ['蛇', '报纸', '黑'],
+        'lover' => const ['爱心', '彩虹', '小屋'],
+        'folklore' => const ['开衫', '镜球', '森林'],
+        'evermore' => const ['格纹', '枯树', '羽毛笔'],
+        'midnights' => const ['时钟', '月亮', '星星'],
+        'ttpd' => const ['打字机', '诗稿', '幽灵'],
+        'showgirl' => const ['舞台', '羽毛', '橙'],
+        _ => const [],
+      };
+
+  String get motto => switch (id) {
+        'debut' => '薄荷绿 · 一把吉他',
+        'fearless' => '金色 · 无畏',
+        'speak_now' => '紫色 · 亲笔',
+        'red' => '红色 · 22',
+        '1989' => '蓝 · 纽约',
+        'reputation' => '黑 · 蛇',
+        'lover' => '粉 · 小屋',
+        'folklore' => '灰 · 林间',
+        'evermore' => '棕 · 常青',
+        'midnights' => '深蓝 · 午夜',
+        'ttpd' => '米白 · 诗',
+        'showgirl' => '橙 · 舞台',
+        _ => '',
+      };
 }
 
 /// 12 个 Era × 6 首 = 72 首。

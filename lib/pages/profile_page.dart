@@ -194,25 +194,49 @@ class _ProfilePageState extends State<ProfilePage> {
                   onTap: () => _open(GuessCardsPage(progress: g)),
                   child: Container(
                     width: 52,
-                    padding: const EdgeInsets.all(7),
                     decoration: BoxDecoration(
-                      gradient: owned
-                          ? LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [era.color, era.color2])
-                          : const LinearGradient(colors: [Color(0xFFF4EFF1), Color(0xFFE9E2E5)]),
+                      color: era.color2,
                       borderRadius: BorderRadius.circular(10),
+                      boxShadow: owned
+                          ? [BoxShadow(color: era.color.withValues(alpha: .22), blurRadius: 7, offset: const Offset(0, 3))]
+                          : null,
                     ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Icon(owned ? Icons.auto_awesome_rounded : Icons.lock_outline_rounded,
-                            size: 11, color: owned ? Colors.white70 : AppColors.textHint),
-                        const Spacer(),
-                        Text(era.short,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 9, height: 1.1, fontWeight: FontWeight.w800,
-                                color: owned ? Colors.white : AppColors.textHint)),
-                      ],
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(10),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          Image.asset(era.coverAsset, fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) => Container(
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
+                                      colors: [era.color, era.color2]),
+                                ),
+                              )),
+                          if (!owned)
+                            Container(color: Colors.black.withValues(alpha: .42)),
+                          const DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter,
+                                  colors: [Color(0x00000000), Color(0xB3000000)],
+                                  stops: [.45, 1]),
+                            ),
+                          ),
+                          Positioned(
+                            left: 5, top: 5,
+                            child: Icon(owned ? era.motif : Icons.lock_outline_rounded,
+                                size: 10, color: Colors.white.withValues(alpha: .9)),
+                          ),
+                          Positioned(
+                            left: 5, right: 5, bottom: 5,
+                            child: Text(era.short,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontSize: 8.5, height: 1.05, fontWeight: FontWeight.w800,
+                                    color: Colors.white.withValues(alpha: owned ? .96 : .72))),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 );

@@ -183,59 +183,161 @@ class _CardFace extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final w = big ? 230.0 : null;
-    return Container(
-      width: w,
-      padding: EdgeInsets.all(big ? 18 : 10),
-      decoration: BoxDecoration(
-        gradient: owned
-            ? LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [era.color, era.color2])
-            : const LinearGradient(colors: [Color(0xFFF3EEF0), Color(0xFFE7DFE3)]),
-        borderRadius: BorderRadius.circular(big ? 20 : 13),
-        boxShadow: owned
-            ? [BoxShadow(color: era.color.withValues(alpha: .25), blurRadius: big ? 18 : 8, offset: Offset(0, big ? 8 : 4))]
-            : null,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+    final no = kGuessEras.indexOf(era) + 1;
+    final width = big ? 232.0 : null;
+    return SizedBox(
+      width: width,
+      height: big ? 338 : null,
+      child: Container(
+        decoration: BoxDecoration(
+          color: era.color2,
+          borderRadius: BorderRadius.circular(big ? 20 : 13),
+          boxShadow: owned
+              ? [BoxShadow(color: era.color.withValues(alpha: .30), blurRadius: big ? 20 : 9, offset: Offset(0, big ? 9 : 4))]
+              : null,
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(big ? 20 : 13),
+          child: Stack(
+            fit: StackFit.expand,
             children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                decoration: BoxDecoration(color: Colors.white.withValues(alpha: owned ? .22 : .5), borderRadius: BorderRadius.circular(8)),
-                child: Text('ERA ${kGuessEras.indexOf(era) + 1}', style: TextStyle(
-                  fontSize: big ? 9 : 7.5,
-                  fontWeight: FontWeight.w800,
-                  color: owned ? Colors.white : AppColors.textHint,
-                )),
+              _cover(),
+              // 底部压暗，保证文字可读
+              const DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter, end: Alignment.bottomCenter,
+                    colors: [Color(0x00000000), Color(0x66000000), Color(0xCC000000)],
+                    stops: [0.30, 0.64, 1],
+                  ),
+                ),
               ),
-              const Spacer(),
-              Icon(owned ? Icons.auto_awesome_rounded : Icons.lock_outline_rounded,
-                  size: big ? 16 : 11, color: owned ? Colors.white70 : AppColors.textHint),
+              // 顶部：编号印章 + Era 符号
+              Padding(
+                padding: EdgeInsets.all(big ? 12 : 8),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      padding: EdgeInsets.symmetric(horizontal: big ? 8 : 6, vertical: big ? 3 : 2),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: .38),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: Colors.white.withValues(alpha: .28)),
+                      ),
+                      child: Text(
+                        'ERA ${no.toString().padLeft(2, '0')}',
+                        style: TextStyle(fontSize: big ? 9.5 : 7.5, fontWeight: FontWeight.w900, color: Colors.white, letterSpacing: .4),
+                      ),
+                    ),
+                    const Spacer(),
+                    Container(
+                      width: big ? 30 : 20, height: big ? 30 : 20,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: .18),
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white.withValues(alpha: .3)),
+                      ),
+                      child: Icon(era.motif, size: big ? 16 : 11, color: Colors.white),
+                    ),
+                  ],
+                ),
+              ),
+              // 底部：Era 名、年份、状态
+              Positioned(
+                left: big ? 16 : 9, right: big ? 16 : 9, bottom: big ? 16 : 9,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      era.short,
+                      maxLines: big ? 2 : 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: big ? 25 : 13,
+                        height: 1.02,
+                        fontWeight: FontWeight.w900,
+                        color: Colors.white,
+                        shadows: const [Shadow(color: Color(0x99000000), blurRadius: 8, offset: Offset(0, 2))],
+                      ),
+                    ),
+                    SizedBox(height: big ? 5 : 3),
+                    Text(
+                      big ? '${era.year} · ${era.motto}' : '${era.year} · ${era.elements.join(' · ')}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: big ? 11 : 7, color: Colors.white.withValues(alpha: .8)),
+                    ),
+                    if (big) ...[
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 5,
+                        runSpacing: 4,
+                        children: [
+                          for (final e in era.elements)
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: .14),
+                                borderRadius: BorderRadius.circular(9),
+                                border: Border.all(color: Colors.white.withValues(alpha: .25)),
+                              ),
+                              child: Text(e, style: const TextStyle(fontSize: 9.5, color: Colors.white, fontWeight: FontWeight.w700)),
+                            ),
+                        ],
+                      ),
+                    ],
+                    SizedBox(height: big ? 12 : 6),
+                    Row(
+                      children: [
+                        Icon(owned ? Icons.check_circle_rounded : Icons.lock_outline_rounded,
+                            size: big ? 15 : 9, color: owned ? const Color(0xFFFFE08A) : Colors.white70),
+                        SizedBox(width: big ? 5 : 3),
+                        Expanded(
+                          child: Text(
+                            owned ? '已入册' : '10 碎片兑换',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: big ? 11 : 7.5,
+                              fontWeight: FontWeight.w700,
+                              color: owned ? const Color(0xFFFFE08A) : Colors.white70,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
             ],
           ),
-          const Spacer(),
-          Text(
-            era.short,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: big ? 24 : 14,
-              fontWeight: FontWeight.w900,
-              color: owned ? Colors.white : AppColors.textHint,
-              height: 1.05,
-            ),
-          ),
-          const SizedBox(height: 3),
-          Text('${era.year}', style: TextStyle(fontSize: big ? 12 : 9, color: owned ? Colors.white70 : AppColors.textHint)),
-          SizedBox(height: big ? 12 : 6),
-          Text(
-            owned ? '已入册' : '10 碎片兑换',
-            style: TextStyle(fontSize: big ? 11 : 8, color: owned ? Colors.white : AppColors.textHint, fontWeight: FontWeight.w600),
-          ),
-        ],
+        ),
       ),
+    );
+  }
+
+  Widget _cover() {
+    final image = Image.asset(
+      era.coverAsset,
+      fit: BoxFit.cover,
+      errorBuilder: (_, __, ___) => Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [era.color, era.color2]),
+        ),
+        child: Center(child: Icon(era.motif, color: Colors.white54, size: big ? 54 : 28)),
+      ),
+    );
+    if (owned) return image;
+    return ColorFiltered(
+      colorFilter: const ColorFilter.matrix(<double>[
+        .2126, .7152, .0722, 0, 0,
+        .2126, .7152, .0722, 0, 0,
+        .2126, .7152, .0722, 0, 0,
+        0, 0, 0, 1, 0,
+      ]),
+      child: Opacity(opacity: .56, child: image),
     );
   }
 }

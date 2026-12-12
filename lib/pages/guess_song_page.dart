@@ -466,70 +466,114 @@ class _GuessSongPageState extends State<GuessSongPage> {
   Widget _eraTile(GuessProgress p, GuessEra era) {
     final unlocked = p.isEraUnlocked(era);
     final done = GuessStage.values.where((s) => p.isCleared(era.id, s)).length;
+    final no = kGuessEras.indexOf(era) + 1;
     return GestureDetector(
       onTap: unlocked ? () => _openEraSheet(era) : null,
       child: Container(
-        padding: const EdgeInsets.all(13),
         decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft, end: Alignment.bottomRight,
-            colors: unlocked ? [era.color, era.color2] : [const Color(0xFFF1ECEE), const Color(0xFFE5DEE1)],
-          ),
+          color: era.color2,
           borderRadius: BorderRadius.circular(17),
           boxShadow: unlocked
-              ? [BoxShadow(color: era.color.withValues(alpha: .18), blurRadius: 10, offset: const Offset(0, 5))]
+              ? [BoxShadow(color: era.color.withValues(alpha: .22), blurRadius: 10, offset: const Offset(0, 5))]
               : null,
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    era.short,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w900,
-                      color: unlocked ? Colors.white : AppColors.textHint,
-                    ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(17),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              _eraCover(era, unlocked),
+              const DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter, end: Alignment.bottomCenter,
+                    colors: [Color(0x14000000), Color(0x8F000000), Color(0xE6000000)],
+                    stops: [.32, .68, 1],
                   ),
                 ),
-                Icon(unlocked ? Icons.chevron_right_rounded : Icons.lock_outline_rounded,
-                    size: 17, color: unlocked ? Colors.white70 : AppColors.textHint),
-              ],
-            ),
-            const SizedBox(height: 2),
-            Text(
-              '${era.year} · ${era.title}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 9.5, color: unlocked ? Colors.white70 : AppColors.textHint),
-            ),
-            const Spacer(),
-            Row(
-              children: [
-                for (final s in GuessStage.values)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 5),
-                    child: _stageDot(
-                      p.isCleared(era.id, s),
-                      unlocked,
-                      label: s.label,
+              ),
+              Padding(
+                padding: const EdgeInsets.all(11),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: .38),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: Colors.white.withValues(alpha: .3)),
+                          ),
+                          child: Text('ERA ${no.toString().padLeft(2, '0')}',
+                              style: const TextStyle(fontSize: 7.5, fontWeight: FontWeight.w900, color: Colors.white)),
+                        ),
+                        const Spacer(),
+                        Icon(unlocked ? era.motif : Icons.lock_outline_rounded,
+                            size: 15, color: Colors.white.withValues(alpha: .9)),
+                      ],
                     ),
-                  ),
-                const Spacer(),
-                Text(
-                  unlocked ? '$done/3' : '先通上一 Era',
-                  style: TextStyle(fontSize: 9, color: unlocked ? Colors.white70 : AppColors.textHint),
+                    const Spacer(),
+                    Text(
+                      era.short,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 16, fontWeight: FontWeight.w900, color: Colors.white, height: 1.05,
+                        shadows: [Shadow(color: Color(0x99000000), blurRadius: 8, offset: Offset(0, 2))],
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      unlocked ? '${era.year} · ${era.motto}' : '${era.year} · 先通上一 Era',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 8.5, color: Colors.white.withValues(alpha: .72)),
+                    ),
+                    const SizedBox(height: 7),
+                    Row(
+                      children: [
+                        for (final s in GuessStage.values)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 4),
+                            child: _stageDot(p.isCleared(era.id, s), unlocked, label: s.label),
+                          ),
+                        const Spacer(),
+                        Text(unlocked ? '$done/3' : '未解锁',
+                            style: TextStyle(fontSize: 8.5, color: Colors.white.withValues(alpha: .76))),
+                      ],
+                    ),
+                  ],
                 ),
-              ],
-            ),
-          ],
+              ),
+            ],
+          ),
         ),
       ),
+    );
+  }
+
+  Widget _eraCover(GuessEra era, bool unlocked) {
+    final image = Image.asset(
+      era.coverAsset,
+      fit: BoxFit.cover,
+      errorBuilder: (_, __, ___) => Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [era.color, era.color2]),
+        ),
+        child: Center(child: Icon(era.motif, color: Colors.white54, size: 34)),
+      ),
+    );
+    if (unlocked) return image;
+    return ColorFiltered(
+      colorFilter: const ColorFilter.matrix(<double>[
+        .2126, .7152, .0722, 0, 0,
+        .2126, .7152, .0722, 0, 0,
+        .2126, .7152, .0722, 0, 0,
+        0, 0, 0, 1, 0,
+      ]),
+      child: Opacity(opacity: .62, child: image),
     );
   }
 
@@ -538,8 +582,8 @@ class _GuessSongPageState extends State<GuessSongPage> {
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
         color: done
-            ? Colors.white.withValues(alpha: .9)
-            : Colors.white.withValues(alpha: unlocked ? .18 : .0),
+            ? Colors.white.withValues(alpha: .94)
+            : Colors.white.withValues(alpha: unlocked ? .20 : .0),
         borderRadius: BorderRadius.circular(10),
         border: Border.all(color: Colors.white.withValues(alpha: unlocked ? .35 : .0)),
       ),
@@ -548,7 +592,7 @@ class _GuessSongPageState extends State<GuessSongPage> {
         style: TextStyle(
           fontSize: 8,
           fontWeight: FontWeight.w700,
-          color: done ? AppColors.primary : (unlocked ? Colors.white70 : AppColors.textHint),
+          color: done ? AppColors.primary : (unlocked ? Colors.white : Colors.white38),
         ),
       ),
     );
@@ -573,9 +617,49 @@ class _GuessSongPageState extends State<GuessSongPage> {
           children: [
             Center(child: Container(width: 36, height: 4, decoration: BoxDecoration(color: AppColors.divider, borderRadius: BorderRadius.circular(2)))),
             const SizedBox(height: 16),
-            Text(era.title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
-            const SizedBox(height: 2),
-            Text('${era.year} · ${era.songs.length} 首题库 · 3 关', style: const TextStyle(fontSize: 11.5, color: AppColors.textHint)),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: SizedBox(
+                    width: 64, height: 82,
+                    child: Image.asset(era.coverAsset, fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => Container(color: era.color2,
+                            child: Icon(era.motif, color: Colors.white54, size: 26))),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(era.title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
+                      const SizedBox(height: 2),
+                      Text('${era.year} · ${era.songs.length} 首题库 · 3 关',
+                          style: const TextStyle(fontSize: 11.5, color: AppColors.textHint)),
+                      const SizedBox(height: 7),
+                      Wrap(
+                        spacing: 5,
+                        runSpacing: 4,
+                        children: [
+                          for (final e in era.elements)
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: era.color.withValues(alpha: .12),
+                                borderRadius: BorderRadius.circular(9),
+                                border: Border.all(color: era.color.withValues(alpha: .3)),
+                              ),
+                              child: Text(e, style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: era.color2)),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
             const SizedBox(height: 16),
             for (final s in GuessStage.values) ...[
               _stageRow(p, era, s),

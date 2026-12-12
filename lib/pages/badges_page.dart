@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../data/album_data.dart';
 import '../data/favorite_store.dart';
+import '../data/guess_bank.dart';
 import '../main.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
@@ -79,7 +80,7 @@ class BadgesPage extends StatelessWidget {
         progress: '${myComments > 3 ? 3 : myComments}/3',
       ),
       _Badge(
-        icon: Icons.cloud_rounded,
+        icon: Icons.camera_alt_rounded,
         album: '1989',
         palette: const [Color(0xFF4F7FA8), Color(0xFFCBE3F2)],
         name: '话痨',
@@ -97,9 +98,9 @@ class BadgesPage extends StatelessWidget {
         progress: '${favorites.length > 5 ? 5 : favorites.length}/5',
       ),
       _Badge(
-        icon: Icons.favorite_border_rounded,
+        icon: Icons.favorite_rounded,
         album: 'Lover',
-        palette: const [Color(0xFF9B4F86), Color(0xFFF3B6D0)],
+        palette: const [Color(0xFFD94F7A), Color(0xFFF7C6D9)],
         name: '收藏家',
         desc: '收藏全部官方专辑（${AlbumData.albums.length} 张）',
         unlocked:
@@ -116,7 +117,7 @@ class BadgesPage extends StatelessWidget {
         progress: '${user.signStreak > 7 ? 7 : user.signStreak}/7',
       ),
       _Badge(
-        icon: Icons.forest_rounded,
+        icon: Icons.nightlight_round,
         album: 'evermore',
         palette: const [Color(0xFF6B4227), Color(0xFFD9A97C)],
         name: '榜上有名',
@@ -125,7 +126,7 @@ class BadgesPage extends StatelessWidget {
         progress: inTop10 ? '上榜' : '未上榜',
       ),
       _Badge(
-        icon: Icons.dark_mode_rounded,
+        icon: Icons.bedtime_rounded,
         album: 'Midnights',
         palette: const [Color(0xFF1F2140), Color(0xFF6E6BA8)],
         name: '投稿人',
@@ -134,9 +135,9 @@ class BadgesPage extends StatelessWidget {
         progress: userAlbums.albums.isNotEmpty ? '已投稿' : '未投稿',
       ),
       _Badge(
-        icon: Icons.menu_book_rounded,
+        icon: Icons.edit_note_rounded,
         album: 'The Tortured Poets Department',
-        palette: const [Color(0xFF3A3A3A), Color(0xFFE3DCCF)],
+        palette: const [Color(0xFF6B6257), Color(0xFFF3EBDD)],
         name: '午夜常客',
         desc: '连续签到 14 天，把午夜熬成诗',
         unlocked: user.signStreak >= 14,
@@ -149,7 +150,7 @@ class BadgesPage extends StatelessWidget {
     badges.add(_Badge(
       icon: Icons.theater_comedy_rounded,
       album: 'The Life of a Showgirl',
-      palette: const [Color(0xFF7A1F3D), Color(0xFFE0B24A)],
+      palette: const [Color(0xFFC2571A), Color(0xFFFFC46B)],
       name: '时代见证者',
       desc: '点亮 8 枚徽章，见证 2006–2026 的二十年',
       unlocked: litBeforeMeta >= 8,
@@ -202,6 +203,31 @@ class BadgesPage extends StatelessWidget {
             ),
           ),
           const SizedBox(height: AppSpacing.gapCard),
+          const Text('按 Era 原色划分', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 8),
+          SizedBox(
+            height: 30,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: kGuessEras.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 6),
+              itemBuilder: (_, i) {
+                final e = kGuessEras[i];
+                return Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(colors: [e.color, e.color2]),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Center(
+                    child: Text(e.short,
+                        style: const TextStyle(fontSize: 9.5, color: Colors.white, fontWeight: FontWeight.w700)),
+                  ),
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 10),
           Text(
             '十二个时代，十二张唱片徽章',
             style: AppTextStyles.captionStyle(context).copyWith(
@@ -216,7 +242,7 @@ class BadgesPage extends StatelessWidget {
               crossAxisCount: 3,
               mainAxisSpacing: AppSpacing.gapSmall,
               crossAxisSpacing: AppSpacing.gapSmall,
-              childAspectRatio: 0.74,
+              childAspectRatio: 0.70,
             ),
             itemCount: badges.length,
             itemBuilder: (context, i) => _BadgeTile(badge: badges[i]),
@@ -226,6 +252,22 @@ class BadgesPage extends StatelessWidget {
     );
   }
 }
+
+String _eraElements(String album) => switch (album) {
+      'Taylor Swift' => '吉他 · 牛仔靴 · 13',
+      'Fearless' => '金色 · 星光 · 13',
+      'Speak Now' => '紫裙 · 城堡 · 亲笔',
+      'Red' => '围巾 · 秋叶 · 红唇',
+      '1989' => '拍立得 · 海鸥 · 纸飞机',
+      'reputation' => '蛇 · 报纸 · 黑',
+      'Lover' => '爱心 · 彩虹 · 小屋',
+      'folklore' => '开衫 · 镜球 · 森林',
+      'evermore' => '格纹 · 枯树 · 羽毛笔',
+      'Midnights' => '时钟 · 月亮 · 星星',
+      'The Tortured Poets Department' => '打字机 · 诗稿 · 幽灵',
+      'The Life of a Showgirl' => '舞台 · 羽毛 · 橙',
+      _ => '',
+    };
 
 class _Badge {
   final IconData icon;
@@ -281,12 +323,19 @@ class _BadgeTile extends StatelessWidget {
         ),
       ),
       child: Container(
-        padding: const EdgeInsets.fromLTRB(6, 10, 6, 8),
+        padding: const EdgeInsets.fromLTRB(6, 7, 6, 7),
         decoration: BoxDecoration(
           color: AppColors.card(context),
+          gradient: on
+              ? LinearGradient(
+                  begin: Alignment.topCenter, end: Alignment.bottomCenter,
+                  colors: [colors.last.withValues(alpha: .20), AppColors.card(context)],
+                  stops: const [0, .52],
+                )
+              : null,
           borderRadius: BorderRadius.circular(AppSpacing.radiusCard),
           border: Border.all(
-            color: on ? colors.last.withValues(alpha: 0.55) : theme.dividerColor.withValues(alpha: 0.4),
+            color: on ? colors.first.withValues(alpha: 0.58) : theme.dividerColor.withValues(alpha: 0.4),
             width: 1.2,
           ),
           boxShadow: AppSpacing.cardShadow,
@@ -294,6 +343,14 @@ class _BadgeTile extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
+            Container(
+              height: 3,
+              margin: const EdgeInsets.only(bottom: 7, left: 4, right: 4),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(colors: on ? colors : [theme.dividerColor, theme.dividerColor]),
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
             _Disc(icon: badge.icon, colors: colors, lit: on),
             const SizedBox(height: 7),
             Text(
@@ -317,6 +374,16 @@ class _BadgeTile extends StatelessWidget {
               ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
+            ),
+            Text(
+              _eraElements(badge.album),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 7.5,
+                height: 1.2,
+                color: on ? colors.first.withValues(alpha: .72) : theme.colorScheme.outlineVariant,
+              ),
             ),
             const SizedBox(height: 2),
             Text(
@@ -345,7 +412,7 @@ class _Disc extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context).width / 3 - 34;
-    final d = size.clamp(56.0, 76.0);
+    final d = size.clamp(52.0, 70.0);
     return SizedBox(
       width: d,
       height: d,
