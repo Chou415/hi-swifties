@@ -381,6 +381,10 @@ const EMPTY = {
   dms: [],
   // 鸣谢名单：{ id, name, role, note, tier, hidden, createdAt }
   supporters: [],
+  // 线下活动：{ id, title, city, venue, startAt, capacity, requireApproval, hostId, status, ... }
+  events: [],
+  // 活动报名：{ id, eventId, userId, name, phone, status, code, checkedInAt, ... }
+  eventRegs: [],
 };
 
 // ——— 分片二进制缓存：base64 → bytes 只解一次，播放时不再重复付出解码开销 ———
@@ -1676,6 +1680,342 @@ async function route(req) {
       await saveDb();
       return json(200, { ok: true });
     }
+  }
+
+  // ——— Swifties Meet：线下活动发布 / 报名 / 审核 / 签到 ———
+  // 发布权限：黄V认证团长，或站内第一位注册用户（站长），或带站长密钥的后台调用。
+  const meetCode = () => {
+    const ABC = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    let out = "";
+    for (let i = 0; i < 8; i++) out += ABC[Math.floor(Math.random() * ABC.length)];
+    return out;
+  };
+  const meetGet = (id) => db.events.find((e) => e.id === id) || null;
+  const regsOf = (eventId) => db.eventRegs.filter((r) => r.eventId === eventId);
+  const seatUsed = (eventId) =>
+    regsOf(eventId).filter((r) => r.status === "approved" || r.status === "pending").length;
+  function meetOwnerId() {
+    const list = db.users.slice().sort((a, b) => String(a.createdAt || "").localeCompare(String(b.createdAt || "")));
+    return list.length ? list[0].id : null;
+  }
+  function canPublishMeet(user) {
+    if (!user) return false;
+    if (user.banned) return false;
+    return user.creatorStatus === "approved" || user.id === meetOwnerId();
+  }
+  function meetHost(e) {
+    const u = db.users.find((x) => x.id === e.hostId);
+    return {
+      id: e.hostId,
+      name: e.hostName || (u && u.nickname) || "Swifties",
+      avatar: e.hostAvatar || (u && u.avatar) || "",
+      verified: !!(u && u.creatorStatus === "approved"),
+      official: !!e.official,
+    };
+  }
+  function meetRegView(r) {
+    const u = db.users.find((x) => x.id === r.userId);
+    return {
+      id: r.id,
+      eventId: r.eventId,
+      userId: r.userId,
+      name: r.name,
+      phone: r.phone,
+      note: r.note || "",
+      status: r.status,
+      code: r.code,
+      checkedInAt: r.checkedInAt || null,
+      createdAt: r.createdAt,
+      nickname: (u && u.nickname) || r.name,
+      avatar: (u && u.avatar) || "",
+    };
+  }
+  function meetEventView(e, viewer) {
+    const used = seatUsed(e.id);
+    const reg = viewer ? db.eventRegs.find((r) => r.eventId === e.id && r.userId === viewer.id && r.status !== "cancelled") : null;
+    const mine = reg ? meetRegView(reg) : null;
+    const isHost = !!viewer && (viewer.id === e.hostId || viewer.id === meetOwnerId());
+    const start = Date.parse(e.startAt);
+    return {
+      id: e.id,
+      title: e.title,
+      subtitle: e.subtitle || "",
+      cover: e.cover || "",
+      city: e.city || "",
+      venue: e.venue || "",
+      address: e.address || "",
+      startAt: e.startAt,
+      endAt: e.endAt || "",
+      capacity: e.capacity || 0,
+      requireApproval: !!e.requireApproval,
+      host: meetHost(e),
+      desc: e.desc || "",
+      notice: e.notice || "",
+      status: e.status,
+      createdAt: e.createdAt,
+      approvedCount: regsOf(e.id).filter((r) => r.status === "approved").length,
+      pendingCount: regsOf(e.id).filter((r) => r.status === "pending").length,
+      seatsLeft: Math.max(0, (e.capacity || 0) - used),
+      mine,
+      isHost,
+      ended: Number.isFinite(start) ? start < Date.now() : false,
+    };
+  }
+
+  if (route === "/api/meet/me" && req.method === "GET") {
+    const user = currentUser(req);
+    return json(200, {
+      canPublish: canPublishMeet(user),
+      isCreator: !!(user && user.creatorStatus === "approved"),
+      isOwner: !!(user && user.id === meetOwnerId()),
+      upcoming: db.events.filter((e) => e.status === "published" && Date.parse(e.startAt) >= Date.now() - 6 * 3600 * 1000).length,
+    });
+  }
+
+  if (route === "/api/meet/events" && req.method === "GET") {
+    const viewer = currentUser(req);
+    const filter = String(url.searchParams.get("filter") || "upcoming");
+    const city = String(url.searchParams.get("city") || "").trim();
+    const q = String(url.searchParams.get("q") || "").trim().toLowerCase();
+    let list = db.events.filter((e) => e.status === "published");
+    if (filter === "upcoming") list = list.filter((e) => Date.parse(e.startAt) >= Date.now() - 6 * 3600 * 1000);
+    if (filter === "past") list = list.filter((e) => Date.parse(e.startAt) < Date.now() - 6 * 3600 * 1000);
+    if (city) list = list.filter((e) => e.city === city);
+    if (q) list = list.filter((e) => (e.title + " " + e.venue + " " + e.city + " " + (e.desc || "")).toLowerCase().includes(q));
+    list.sort((a, b) => {
+      const x = Date.parse(a.startAt), y = Date.parse(b.startAt);
+      if (filter === "past") return y - x;
+      return x - y;
+    });
+    const cities = [...new Set(db.events.filter((e) => e.status === "published").map((e) => e.city).filter(Boolean))].sort();
+    return json(200, { events: list.slice(0, 100).map((e) => meetEventView(e, viewer)), cities });
+  }
+
+  if (route === "/api/meet/events" && req.method === "POST") {
+    const key = String(req.headers.get("x-survey-key") || url.searchParams.get("key") || "");
+    const adminKey = key && key === SURVEY_KEY;
+    const user = currentUser(req);
+    if (!adminKey && !canPublishMeet(user)) {
+      return json(403, { message: "线下活动目前只开放给官方和认证团长发布，先申请黄V认证吧" });
+    }
+    const body = await readBody(req);
+    const title = String(body.title || "").trim();
+    const city = String(body.city || "").trim();
+    const venue = String(body.venue || "").trim();
+    const startAt = String(body.startAt || "").trim();
+    const capacity = Number.parseInt(body.capacity, 10);
+    if (!title || title.length > 60) return json(400, { message: "活动名称必填，60 字以内" });
+    if (!city || !venue) return json(400, { message: "城市和场地要填一下" });
+    if (!Number.isFinite(Date.parse(startAt))) return json(400, { message: "开始时间格式不对" });
+    if (!Number.isFinite(capacity) || capacity <= 0 || capacity > 500) return json(400, { message: "人数上限需在 1–500 之间" });
+    const id = uid();
+    const official = adminKey || (user && user.id === meetOwnerId());
+    const e = {
+      id,
+      title,
+      subtitle: String(body.subtitle || "").trim().slice(0, 80),
+      cover: String(body.cover || "").trim().slice(0, 500),
+      city,
+      venue,
+      address: String(body.address || "").trim().slice(0, 120),
+      startAt: new Date(startAt).toISOString(),
+      endAt: body.endAt && Number.isFinite(Date.parse(body.endAt)) ? new Date(body.endAt).toISOString() : "",
+      capacity,
+      requireApproval: body.requireApproval === true,
+      hostId: user ? user.id : "official",
+      hostName: (user && user.nickname) || "Hi, Swifties 官方",
+      hostAvatar: (user && user.avatar) || "",
+      official: official,
+      desc: String(body.desc || "").trim().slice(0, 4000),
+      notice: String(body.notice || "").trim().slice(0, 1000),
+      status: body.draft === true ? "draft" : "published",
+      createdAt: new Date().toISOString(),
+    };
+    db.events.unshift(e);
+    await saveDb();
+    return json(200, { event: meetEventView(e, user) });
+  }
+
+  if (route.startsWith("/api/meet/events/") && req.method === "GET") {
+    const rest = route.slice("/api/meet/events/".length);
+    if (rest.endsWith("/registrations")) {
+      const eventId = rest.slice(0, -"/registrations".length);
+      const e = meetGet(eventId);
+      if (!e) return json(404, { message: "活动不存在" });
+      const user = currentUser(req);
+      const key = String(req.headers.get("x-survey-key") || url.searchParams.get("key") || "");
+      const allowed = user && (user.id === e.hostId || user.id === meetOwnerId());
+      if (!allowed && key !== SURVEY_KEY) return json(403, { message: "只有主办方可以查看报名名单" });
+      const list = regsOf(e.id)
+        .filter((r) => r.status !== "cancelled")
+        .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
+      return json(200, {
+        event: meetEventView(e, user),
+        registrations: list.map(meetRegView),
+        checkedIn: list.filter((r) => r.checkedInAt).length,
+      });
+    }
+    const e = meetGet(rest);
+    if (!e) return json(404, { message: "活动不存在" });
+    return json(200, { event: meetEventView(e, currentUser(req)) });
+  }
+
+  if (route.startsWith("/api/meet/events/") && req.method === "PATCH") {
+    const id = route.slice("/api/meet/events/".length).split("/")[0];
+    const e = meetGet(id);
+    if (!e) return json(404, { message: "活动不存在" });
+    const user = currentUser(req);
+    const key = String(req.headers.get("x-survey-key") || url.searchParams.get("key") || "");
+    if (!(user && (user.id === e.hostId || user.id === meetOwnerId())) && key !== SURVEY_KEY) {
+      return json(403, { message: "只有主办方可以修改活动" });
+    }
+    const body = await readBody(req);
+    if (body.status && ["published", "cancelled", "finished", "draft"].includes(body.status)) {
+      if (body.status === "published" && Date.parse(e.startAt) < Date.now()) {
+        return json(400, { message: "活动时间已经过了，改不回上架状态" });
+      }
+      e.status = body.status;
+    }
+    const textFields = [["title", 60], ["subtitle", 80], ["city", 20], ["venue", 60], ["address", 120], ["desc", 4000], ["notice", 1000], ["cover", 500]];
+    for (const [k, max] of textFields) {
+      if (body[k] !== undefined) e[k] = String(body[k] || "").trim().slice(0, max);
+    }
+    if (body.startAt && Number.isFinite(Date.parse(body.startAt))) e.startAt = new Date(body.startAt).toISOString();
+    if (body.capacity !== undefined) {
+      const c = Number.parseInt(body.capacity, 10);
+      if (!Number.isFinite(c) || c <= 0 || c > 500) return json(400, { message: "人数上限需在 1–500 之间" });
+      if (c < seatUsed(e.id)) return json(400, { message: "已有 " + seatUsed(e.id) + " 人占位，上限不能小于这个数" });
+      e.capacity = c;
+    }
+    if (body.requireApproval !== undefined) e.requireApproval = body.requireApproval === true;
+    e.updatedAt = new Date().toISOString();
+    await saveDb();
+    return json(200, { event: meetEventView(e, user) });
+  }
+
+  if (route.startsWith("/api/meet/events/") && route.endsWith("/register") && req.method === "POST") {
+    const e = meetGet(route.slice("/api/meet/events/".length).slice(0, -"/register".length));
+    if (!e) return json(404, { message: "活动不存在" });
+    const user = currentUser(req);
+    if (!user) return json(401, { message: "登录后才能报名" });
+    if (bannedBlock(user)) return bannedBlock(user);
+    if (e.status !== "published") return json(400, { message: "活动已下架或已结束" });
+    if (Date.parse(e.startAt) < Date.now()) return json(400, { message: "活动已经开始，报名已截止" });
+    const body = await readBody(req);
+    const name = String(body.name || user.nickname || "").trim().slice(0, 24);
+    const phone = String(body.phone || "").trim();
+    if (!name) return json(400, { message: "填一下怎么称呼你" });
+    if (phone && !/^[0-9+\-\s]{6,20}$/.test(phone)) return json(400, { message: "手机号格式不太对" });
+    const dup = db.eventRegs.find((r) => r.eventId === e.id && r.userId === user.id && r.status !== "cancelled");
+    if (dup) return json(409, { message: dup.status === "pending" ? "报名已提交，等主办方审核" : "你已经报名这个活动了" });
+    if (seatUsed(e.id) >= e.capacity) return json(409, { message: "名额已满，下次早点来" });
+    const reg = {
+      id: uid(),
+      eventId: e.id,
+      userId: user.id,
+      name,
+      phone,
+      note: String(body.note || "").trim().slice(0, 200),
+      status: e.requireApproval ? "pending" : "approved",
+      code: meetCode(),
+      checkedInAt: null,
+      createdAt: new Date().toISOString(),
+    };
+    db.eventRegs.push(reg);
+    if (e.hostId && e.hostId !== user.id) {
+      pushNotification(e.hostId, "meet", name + " 报名了「" + e.title + "」", { eventId: e.id, regId: reg.id });
+    }
+    await saveDb();
+    return json(200, { registration: meetRegView(reg), event: meetEventView(e, user) });
+  }
+
+  if (route.startsWith("/api/meet/events/") && route.endsWith("/cancel-registration") && req.method === "POST") {
+    const e = meetGet(route.slice("/api/meet/events/".length).slice(0, -"/cancel-registration".length));
+    if (!e) return json(404, { message: "活动不存在" });
+    const user = currentUser(req);
+    if (!user) return json(401, { message: "请先登录" });
+    const reg = db.eventRegs.find((r) => r.eventId === e.id && r.userId === user.id && r.status !== "cancelled");
+    if (!reg) return json(404, { message: "没有找到你的报名" });
+    if (reg.checkedInAt) return json(400, { message: "已签到，不能取消了" });
+    reg.status = "cancelled";
+    reg.updatedAt = new Date().toISOString();
+    await saveDb();
+    return json(200, { ok: true });
+  }
+
+  if (route.startsWith("/api/meet/events/") && route.includes("/registrations/") && req.method === "POST") {
+    const parts = route.split("/");
+    const eventId = parts[4], regId = parts[6];
+    const e = meetGet(eventId);
+    if (!e) return json(404, { message: "活动不存在" });
+    const user = currentUser(req);
+    const key = String(req.headers.get("x-survey-key") || url.searchParams.get("key") || "");
+    if (!(user && (user.id === e.hostId || user.id === meetOwnerId())) && key !== SURVEY_KEY) {
+      return json(403, { message: "只有主办方可以审核报名" });
+    }
+    const reg = db.eventRegs.find((r) => r.id === regId && r.eventId === e.id);
+    if (!reg) return json(404, { message: "报名记录不存在" });
+    const body = await readBody(req);
+    if (body.action === "reject") {
+      reg.status = "rejected";
+    } else if (body.action === "approve") {
+      if (reg.status === "approved") return json(200, { ok: true });
+      // 待审报名已经占了名额，这里只需确认已通过人数没超过上限，不能再按 seatUsed 判断，否则满员时最后一位永远审不过。
+      const approvedNow = regsOf(e.id).filter((r) => r.status === "approved").length;
+      if (approvedNow >= e.capacity) return json(409, { message: "名额已满，先拒绝或扩一下上限" });
+      reg.status = "approved";
+      pushNotification(reg.userId, "meet", "你报名的「" + e.title + "」已通过", { eventId: e.id, regId: reg.id });
+    } else {
+      return json(400, { message: "action 只能是 approve / reject" });
+    }
+    reg.updatedAt = new Date().toISOString();
+    await saveDb();
+    return json(200, { ok: true, registration: meetRegView(reg) });
+  }
+
+  if (route.startsWith("/api/meet/events/") && route.endsWith("/checkin") && req.method === "POST") {
+    const e = meetGet(route.slice("/api/meet/events/".length).slice(0, -"/checkin".length));
+    if (!e) return json(404, { message: "活动不存在" });
+    const user = currentUser(req);
+    const key = String(req.headers.get("x-survey-key") || url.searchParams.get("key") || "");
+    if (!(user && (user.id === e.hostId || user.id === meetOwnerId())) && key !== SURVEY_KEY) {
+      return json(403, { message: "只有主办方可以核销签到" });
+    }
+    const body = await readBody(req);
+    const raw = String(body.code || "").trim().toUpperCase().replace(/^SWM:/, "");
+    if (!raw) return json(400, { message: "没有识别到签到码" });
+    const reg = db.eventRegs.find((r) => r.eventId === e.id && r.code === raw && r.status !== "cancelled");
+    if (!reg) return json(404, { message: "这个码不属于本活动，或报名已取消" });
+    if (reg.status === "pending") return json(400, { message: "这位还在待审核，先去名单里通过" });
+    if (reg.checkedInAt) return json(409, { message: reg.name + " 已经签到过了", registration: meetRegView(reg) });
+    reg.checkedInAt = new Date().toISOString();
+    reg.updatedAt = reg.checkedInAt;
+    await saveDb();
+    return json(200, { ok: true, registration: meetRegView(reg) });
+  }
+
+  if (route === "/api/meet/mine" && req.method === "GET") {
+    const user = currentUser(req);
+    if (!user) return json(401, { message: "请先登录" });
+    const list = db.eventRegs
+      .filter((r) => r.userId === user.id && r.status !== "cancelled")
+      .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
+      .map((r) => {
+        const e = meetGet(r.eventId);
+        return e ? { registration: meetRegView(r), event: meetEventView(e, user) } : null;
+      })
+      .filter(Boolean);
+    return json(200, { items: list });
+  }
+
+  if (route === "/api/meet/hosting" && req.method === "GET") {
+    const user = currentUser(req);
+    if (!user) return json(401, { message: "请先登录" });
+    const list = db.events
+      .filter((e) => e.hostId === user.id || user.id === meetOwnerId())
+      .sort((a, b) => Date.parse(b.startAt) - Date.parse(a.startAt))
+      .map((e) => meetEventView(e, user));
+    return json(200, { events: list });
   }
 
   // ——— App 版本：客户端启动时来问一次，有新包就给下载地址 ———

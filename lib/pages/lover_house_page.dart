@@ -5,7 +5,7 @@ import 'package:webview_flutter_android/webview_flutter_android.dart';
 
 import '../theme/app_colors.dart';
 
-/// Lover House · 3D 剖面小屋
+/// Lover House · 2.5D 小屋
 /// 直接承载站点上的三维版本（拖拽旋转 / 滚轮缩放 / 点击房间看专辑 / 顶层幕布轮播童年照）
 class LoverHousePage extends StatefulWidget {
   const LoverHousePage({super.key});
@@ -66,7 +66,7 @@ class _LoverHousePageState extends State<LoverHousePage> {
       appBar: AppBar(
         backgroundColor: AppColors.darkBg,
         foregroundColor: AppColors.darkTextPrimary,
-        title: const Text('Lover House · 3D 小屋'),
+        title: const Text('Lover House · 2.5D 小屋'),
         actions: [
           IconButton(
             tooltip: '刷新',

@@ -17,6 +17,7 @@ import '../widgets/ui_kit.dart';
 import 'album_detail_page.dart';
 import 'album_museum_page.dart';
 import 'honors_page.dart';
+import 'meet_page.dart';
 import 'auth_page.dart';
 import 'compose_post_page.dart';
 import 'compose_story_page.dart';
@@ -100,6 +101,8 @@ class _HomePageState extends State<HomePage> {
             _stories(),
             const SizedBox(height: 14),
             _honorsStrip(context),
+            const SizedBox(height: 12),
+            _meetStrip(context),
             const SizedBox(height: 14),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -150,6 +153,64 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+
+  /// 首页线下活动入口：Swifties Meet
+  Widget _meetStrip(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: GestureDetector(
+        onTap: () => _push(const MeetPage()),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(14, 13, 12, 13),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xFFFFE9EC), Color(0xFFF3E6FA)],
+            ),
+            border: Border.all(color: const Color(0x33E5636E)),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(colors: [Color(0xFFE5636E), Color(0xFFB565D8)]),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Icon(Icons.groups_2_rounded, color: Colors.white, size: 20),
+              ),
+              const SizedBox(width: 11),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Swifties Meet · 线下见面会',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Color(0xFF5C3A44)),
+                    ),
+                    SizedBox(height: 3),
+                    Text(
+                      '同城报名 · 审核 · 签到码，一场活动全流程',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 11.5, color: Color(0xFF8E6A76)),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 6),
+              const Icon(Icons.arrow_forward_ios_rounded, size: 14, color: Color(0xFFB08A96)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   /// 首页荣誉纪念日入口：今天是什么日子、生日倒计时，点进荣誉馆看完整内容
   Widget _honorsStrip(BuildContext context) {
