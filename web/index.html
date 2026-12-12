@@ -39,7 +39,7 @@
   <link rel="manifest" href="manifest.json">
 
   <!-- 先把入口脚本排进下载队列，别等 bootstrap 解析完才发现要它 -->
-  <link rel="preload" href="main.dart.js?v=2938" as="script" fetchpriority="high">
+  <link rel="preload" href="main.dart.js?v=2939" as="script" fetchpriority="high">
 
   <style>
     html, body {
@@ -94,14 +94,14 @@
     // 自己接管缓存：引擎与字体落盘，第二次打开不再重下 7 MB
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function () {
-        navigator.serviceWorker.register('sw.js?v=2938').catch(function () {});
+        navigator.serviceWorker.register('sw.js?v=2939').catch(function () {});
       });
       // 新 SW 接管的一刻，如果还停在启动页，自动重载一次（旧缓存卡住的 iPhOne 就靠这一步自愈）
       if ('serviceWorker' in navigator) {
         navigator.serviceWorker.addEventListener('controllerchange', function () {
           try {
-            if (sessionStorage.getItem('hs_cc_2938')) return;
-            sessionStorage.setItem('hs_cc_2938', '1');
+            if (sessionStorage.getItem('hs_cc_2939')) return;
+            sessionStorage.setItem('hs_cc_2939', '1');
             var boot = document.getElementById('boot');
             setTimeout(function () {
               var b2 = document.getElementById('boot');

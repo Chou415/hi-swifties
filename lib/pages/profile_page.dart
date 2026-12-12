@@ -7,6 +7,8 @@ import '../data/auth_api.dart';
 import '../services/native_bridge.dart';
 import '../data/auth_store.dart';
 import '../data/favorite_store.dart';
+import '../data/guess_bank.dart';
+import '../data/guess_progress.dart';
 import '../data/local_record_store.dart';
 import '../main.dart';
 import '../models/post.dart';
@@ -33,6 +35,7 @@ import '../config/pay_feature.dart';
 import 'membership_page.dart';
 import 'find_user_page.dart';
 import 'favorites_page.dart';
+import 'guess_cards_page.dart';
 import 'guess_song_page.dart';
 import 'manage_manuscripts_page.dart';
 import 'my_qr_page.dart';
@@ -65,11 +68,20 @@ class _ProfilePageState extends State<ProfilePage> {
   /// 公网 IP 归属地（省市），拿不到就留空显示占位
   String _ipCity = '';
 
+  /// 猜歌档案：等级、称号、Era 卡
+  GuessProgress? _guess;
+
   @override
   void initState() {
     super.initState();
     _loadSid();
     _loadIpCity();
+    _loadGuess();
+  }
+
+  Future<void> _loadGuess() async {
+    final g = await GuessProgress.load();
+    if (mounted) setState(() => _guess = g);
   }
 
   Future<void> _loadIpCity() async {
@@ -91,7 +103,9 @@ class _ProfilePageState extends State<ProfilePage> {
   }
   Future<void> _open(Widget page) async {
     await Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {});
+    _loadGuess();
   }
 
   /// 本机存的是文件路径、而线上有 http 头像时，优先用线上的：
@@ -126,6 +140,150 @@ class _ProfilePageState extends State<ProfilePage> {
       ),
     );
     if (changed == true && mounted) setState(() {});
+  }
+
+  Widget _guessSection(GuessProgress g) {
+    final cards = g.cards;
+    return Container(
+      margin: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      decoration: BoxDecoration(
+        color: AppColors.card(context),
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: AppSpacing.cardShadow,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 26, height: 26,
+                decoration: BoxDecoration(color: AppColors.primaryLight, borderRadius: BorderRadius.circular(8)),
+                child: const Icon(Icons.graphic_eq_rounded, size: 15, color: AppColors.primary),
+              ),
+              const SizedBox(width: 7),
+              const Text('猜歌档案', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
+              const SizedBox(width: 6),
+              Text('Era 卡 ${cards.length}/${kGuessEras.length}',
+                  style: const TextStyle(fontSize: 10.5, color: AppColors.textHint)),
+              const Spacer(),
+              GestureDetector(
+                onTap: _pickGuessTitle,
+                behavior: HitTestBehavior.opaque,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(color: AppColors.primaryLight, borderRadius: BorderRadius.circular(14)),
+                  child: Text('Lv.${g.level} ${g.displayTitle}',
+                      style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: AppColors.primary)),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            height: 76,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: kGuessEras.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 7),
+              itemBuilder: (_, i) {
+                final era = kGuessEras[i];
+                final owned = cards.contains(era.id);
+                return GestureDetector(
+                  onTap: () => _open(GuessCardsPage(progress: g)),
+                  child: Container(
+                    width: 52,
+                    padding: const EdgeInsets.all(7),
+                    decoration: BoxDecoration(
+                      gradient: owned
+                          ? LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [era.color, era.color2])
+                          : const LinearGradient(colors: [Color(0xFFF4EFF1), Color(0xFFE9E2E5)]),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(owned ? Icons.auto_awesome_rounded : Icons.lock_outline_rounded,
+                            size: 11, color: owned ? Colors.white70 : AppColors.textHint),
+                        const Spacer(),
+                        Text(era.short,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 9, height: 1.1, fontWeight: FontWeight.w800,
+                                color: owned ? Colors.white : AppColors.textHint)),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _pickGuessTitle() async {
+    final g = _guess;
+    if (g == null) return;
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => Container(
+        constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * .78),
+        decoration: BoxDecoration(
+          color: Theme.of(context).scaffoldBackgroundColor,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+        ),
+        padding: const EdgeInsets.fromLTRB(18, 10, 18, 24),
+        child: SingleChildScrollView(
+          child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(child: Container(width: 34, height: 4,
+                decoration: BoxDecoration(color: AppColors.divider, borderRadius: BorderRadius.circular(2))),
+            ),
+            const SizedBox(height: 14),
+            const Text('挂一个猜歌头衔', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
+            const SizedBox(height: 3),
+            Text('已解锁 ${g.unlockedTitles.length} / ${GuessProgress.levelTitles.length} 个，等级越高解锁越多',
+                style: const TextStyle(fontSize: 11, color: AppColors.textHint)),
+            const SizedBox(height: 12),
+            for (final t in g.unlockedTitles) ...[
+              GestureDetector(
+                onTap: () => Navigator.of(context).pop(t),
+                child: Container(
+                  margin: const EdgeInsets.only(bottom: 7),
+                  padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
+                  decoration: BoxDecoration(
+                    color: g.displayTitle == t ? AppColors.primaryLight : AppColors.card(context),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: g.displayTitle == t ? AppColors.primary : AppColors.divider),
+                  ),
+                  child: Row(
+                    children: [
+                      Text(t, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+                      const Spacer(),
+                      if (g.displayTitle == t)
+                        const Icon(Icons.check_circle_rounded, size: 17, color: AppColors.primary)
+                      else
+                        Text('挂上', style: TextStyle(fontSize: 11, color: AppColors.textHint)),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+        ),
+      ),
+    );
+    if (picked == null) return;
+    await g.equipTitle(picked);
+    if (mounted) setState(() {});
   }
 
   @override
@@ -320,6 +478,33 @@ class _ProfilePageState extends State<ProfilePage> {
                               ],
                             ),
                             const SizedBox(height: 5),
+                            if (_guess != null)
+                              GestureDetector(
+                                onTap: _pickGuessTitle,
+                                behavior: HitTestBehavior.opaque,
+                                child: Container(
+                                  margin: const EdgeInsets.only(bottom: 4),
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withValues(alpha: 0.2),
+                                    borderRadius: BorderRadius.circular(20),
+                                    border: Border.all(color: Colors.white.withValues(alpha: 0.36)),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(Icons.graphic_eq_rounded, size: 11, color: Colors.white),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        'Lv.${_guess!.level} · ${_guess!.displayTitle}',
+                                        style: const TextStyle(fontSize: 10.5, color: Colors.white, fontWeight: FontWeight.w700),
+                                      ),
+                                      const SizedBox(width: 3),
+                                      Icon(Icons.expand_more_rounded, size: 12, color: Colors.white.withValues(alpha: .8)),
+                                    ],
+                                  ),
+                                ),
+                              ),
                             Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
@@ -436,6 +621,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 ),
               ),
             ),
+            if (_guess != null) _guessSection(_guess!),
             // ——— 内容区：tab + 双列瀑布 ———
             Container(
               margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
@@ -1091,7 +1277,7 @@ class _ProfileDrawerState extends State<_ProfileDrawer> {
                           _Entry(
                             icon: Icons.music_note_outlined,
                             title: '听前奏猜歌',
-                            trailing: '10 首 · 敢来吗',
+                            trailing: '12 Era · 闯关 PK',
                             onTap: () => _go(const GuessSongPage()),
                           ),
                         ],

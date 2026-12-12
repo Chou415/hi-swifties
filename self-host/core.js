@@ -385,6 +385,8 @@ const EMPTY = {
   events: [],
   // 活动报名：{ id, eventId, userId, name, phone, status, code, checkedInAt, ... }
   eventRegs: [],
+  // 猜歌 PK 成绩：{ id, userId, name, avatar, level, correct, total, timeSec, era, stage, weekKey, bestAt }
+  guessScores: [],
 };
 
 // ——— 分片二进制缓存：base64 → bytes 只解一次，播放时不再重复付出解码开销 ———
@@ -3019,6 +3021,83 @@ async function route(req) {
     db = Object.assign(structuredClone(EMPTY), body);
     await saveDb();
     return json(200, { ok: true, users: db.users.length, posts: db.posts.length, invites: db.invites.length });
+  }
+
+  // —— 猜歌 PK 榜：只记过关局，按用时升序 ——
+  const guessWeekKey = (d = new Date()) => {
+    const t = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+    const day = t.getUTCDay() || 7;
+    t.setUTCDate(t.getUTCDate() + 4 - day);
+    const yearStart = new Date(Date.UTC(t.getUTCFullYear(), 0, 1));
+    const week = Math.ceil(((t - yearStart) / 86400000 + 1) / 7);
+    return `${t.getUTCFullYear()}-W${String(week).padStart(2, "0")}`;
+  };
+
+  if (route === "/api/guess/score" && req.method === "POST") {
+    const user = currentUser(req);
+    if (!user) return json(401, { message: "先登录再上 PK 榜" });
+    const body = await readBody(req);
+    const correct = Number(body.correct);
+    const total = Number(body.total);
+    const timeSec = Number(body.timeSec);
+    if (!Number.isFinite(correct) || !Number.isFinite(total) || !Number.isFinite(timeSec)) {
+      return json(400, { message: "成绩格式不对" });
+    }
+    if (correct < 2 || total < 1 || total > 5 || timeSec < 5 || timeSec > 3600) {
+      return json(400, { message: "只有过关局才能上榜" });
+    }
+    const weekKey = guessWeekKey();
+    const item = {
+      id: uid(),
+      userId: user.id,
+      name: user.nickname || "Swiftie",
+      avatar: user.avatar || "",
+      level: Math.max(1, Math.min(99, Number(body.level) || 1)),
+      correct,
+      total,
+      timeSec: Math.floor(timeSec),
+      era: String(body.era || "").slice(0, 40),
+      stage: String(body.stage || "").slice(0, 20),
+      weekKey,
+      bestAt: new Date().toISOString(),
+    };
+    if (!Array.isArray(db.guessScores)) db.guessScores = [];
+    if (db.guessScores.length > 2000) {
+      db.guessScores = db.guessScores.slice(-2000);
+    }
+    const old = db.guessScores.find((x) => x.userId === user.id && x.weekKey === weekKey);
+    if (!old) {
+      db.guessScores.push(item);
+    } else if (item.timeSec < old.timeSec || (item.timeSec === old.timeSec && item.correct > old.correct)) {
+      Object.assign(old, item, { id: old.id });
+    }
+    await saveDb();
+    return json(200, { ok: true, weekKey });
+  }
+
+  if (route === "/api/guess/leaderboard" && req.method === "GET") {
+    const period = url.searchParams.get("period") === "all" ? "all" : "week";
+    const weekKey = guessWeekKey();
+    const all = (Array.isArray(db.guessScores) ? db.guessScores : [])
+      .filter((x) => period === "all" || x.weekKey === weekKey);
+    const sorted = all.slice().sort((a, b) =>
+      a.timeSec - b.timeSec || b.correct - a.correct || String(a.bestAt).localeCompare(String(b.bestAt))
+    );
+    const user = currentUser(req);
+    const rows = sorted.slice(0, 30).map((x, i) => ({
+      rank: i + 1, name: x.name, avatar: x.avatar, level: x.level,
+      correct: x.correct, timeSec: x.timeSec, era: x.era, me: false,
+    }));
+    let me = null;
+    if (user) {
+      const idx = sorted.findIndex((x) => x.userId === user.id);
+      if (idx >= 0) {
+        const x = sorted[idx];
+        me = { rank: idx + 1, name: x.name, avatar: x.avatar, level: x.level,
+          correct: x.correct, timeSec: x.timeSec, era: x.era, me: true };
+      }
+    }
+    return json(200, { period, weekKey, rows, me });
   }
 
   if (route === "/health") {
